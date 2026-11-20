@@ -1,0 +1,7 @@
+# Runtime data – never commit (database, secret key, setup key, uploads)
+data/*
+!data/.htaccess
+!data/index.html
+assets/uploads/*
+!assets/uploads/.htaccess
+!assets/uploads/index.html

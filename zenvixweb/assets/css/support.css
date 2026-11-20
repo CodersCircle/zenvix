@@ -1,0 +1,79 @@
+/* Support / donation section – uses the site's tokens from style.css */
+.support-section { position: relative; }
+.support-kicker {
+    display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px;
+    font-family: var(--font-secondary); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em;
+    color: #f9a8d4; background: rgba(236, 72, 153, 0.1); border: 1px solid rgba(236, 72, 153, 0.25);
+    padding: 5px 12px; border-radius: 999px;
+}
+.support-kicker svg { width: 14px; height: 14px; }
+
+.support-grid {
+    display: grid; gap: 24px; max-width: 920px; margin: 0 auto;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+.support-card { padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+.support-card-head { display: flex; align-items: center; gap: 14px; }
+.support-card-head h3 { margin: 0; font-size: 1.15rem; color: var(--text-primary); }
+.support-card-head p { margin: 2px 0 0; font-size: 0.85rem; color: var(--text-secondary); }
+.support-flag, .support-globe {
+    width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-glass);
+}
+.support-flag { display: flex; gap: 3px; align-items: center; justify-content: center; }
+.support-globe { color: var(--accent-cyan); }
+.support-globe svg { width: 22px; height: 22px; }
+
+.support-qr {
+    align-self: center; padding: 12px; border-radius: 18px; background: #fff;
+    box-shadow: 0 18px 40px -18px rgba(139, 92, 246, 0.6);
+}
+.support-qr img { display: block; width: 200px; height: 200px; object-fit: contain; }
+.support-note { margin: -6px 0 0; text-align: center; font-size: 0.82rem; color: var(--text-secondary); }
+
+.support-upi {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-glass);
+}
+.support-upi-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; color: var(--text-muted); }
+.support-upi code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; color: var(--text-primary); background: none; }
+.support-copy {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; flex-shrink: 0;
+    font: 600 0.78rem var(--font-secondary); color: #c4b5fd; padding: 6px 10px; border-radius: 8px;
+    background: rgba(139, 92, 246, 0.14); border: 1px solid rgba(139, 92, 246, 0.3);
+}
+.support-copy svg { width: 14px; height: 14px; }
+.support-copy.copied { color: #86efac; border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.12); }
+.support-upi-app { justify-content: center; }
+/* The UPI app button only makes sense on phones. */
+@media (hover: hover) and (pointer: fine) { .support-upi-app { display: none; } }
+
+.support-methods { display: flex; flex-direction: column; gap: 10px; }
+.support-method {
+    display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; text-decoration: none;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-glass); transition: var(--transition-smooth);
+}
+.support-method:hover { border-color: var(--border-glass-highlight); background: var(--bg-glass-hover); transform: translateY(-1px); }
+.support-method-icon {
+    width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0;
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(6, 182, 212, 0.2)); color: #e9d5ff;
+}
+.support-method-icon svg { width: 18px; height: 18px; }
+.support-method-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.support-method-text strong { color: var(--text-primary); font-size: 0.95rem; }
+.support-method-text small { color: var(--text-secondary); font-size: 0.8rem; }
+.support-method-arrow { width: 18px; height: 18px; color: var(--text-muted); }
+
+.support-disclaimer {
+    display: flex; gap: 8px; align-items: flex-start; justify-content: center; max-width: 720px;
+    margin: 28px auto 0; font-size: 0.78rem; line-height: 1.6; color: var(--text-muted); text-align: left;
+}
+.support-disclaimer svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 3px; }
+
+.nav-support { display: inline-flex; align-items: center; gap: 5px; color: #f9a8d4 !important; }
+.nav-support svg { width: 14px; height: 14px; }
+
+@media (max-width: 640px) {
+    .support-card { padding: 20px; }
+    .support-grid { grid-template-columns: 1fr; }
+}

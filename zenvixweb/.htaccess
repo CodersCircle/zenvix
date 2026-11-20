@@ -1,0 +1,14 @@
+# Zenvix website (Apache / LiteSpeed). For Nginx see ADMIN.md.
+DirectoryIndex index.php index.html
+Options -Indexes
+
+# Internal folders are never served.
+RedirectMatch 403 ^/?(.*/)?(includes|data)(/.*)?$
+<FilesMatch "(^\.|\.(sqlite|sqlite-wal|sqlite-shm|key|log|md|bak)$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
