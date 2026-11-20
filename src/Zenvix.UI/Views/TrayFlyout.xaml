@@ -1,0 +1,135 @@
+<Window x:Class="Zenvix.UI.Views.TrayFlyout"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Zenvix" Width="340" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True" ShowActivated="True"
+        FontFamily="{StaticResource Zenvix.Font}" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+
+    <Window.Resources>
+        <Style x:Key="Caps" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <!-- Flat row button used for the actions list -->
+        <Style x:Key="RowButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="10,8">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F5F9" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Small Start / Stop pill -->
+        <Style x:Key="Pill" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="MinWidth" Value="62" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="13" Padding="12,4">
+                            <ContentPresenter HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.85" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.45" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- Card with soft shadow -->
+    <Border Margin="12" CornerRadius="14" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.18" Color="#0F172A" />
+        </Border.Effect>
+        <StackPanel Margin="14">
+            <!-- Header -->
+            <DockPanel Margin="4,0,4,12">
+                <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="10" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0">
+                    <TextBlock Text="Z" Foreground="White" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border DockPanel.Dock="Right" CornerRadius="10" Padding="9,3" VerticalAlignment="Center" x:Name="StatusPill" Background="#DCFCE7">
+                    <TextBlock x:Name="StatusPillText" Text="All good" FontSize="11" FontWeight="SemiBold" Foreground="#15803D" />
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="ZENVIX" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="Subtitle" Text="v1.1.2 · 0 of 5 services running" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Services -->
+            <Border Background="#F8FAFC" CornerRadius="10" Padding="6,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="SERVICES" Style="{StaticResource Caps}" Margin="8,0,0,6" />
+                    <ItemsControl x:Name="ServiceList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="6,4">
+                                    <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Style="{StaticResource Pill}" Background="{Binding ActionBrush}"
+                                            IsEnabled="{Binding CanAct}" Click="OnToggleService" Tag="{Binding}" VerticalAlignment="Center" />
+                                    <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{Binding DotBrush}" Margin="2,0,10,0" VerticalAlignment="Center" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding State}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Start / stop all -->
+            <UniformGrid Columns="2" Margin="0,10,0,6">
+                <Button x:Name="StartAllButton" Content="Start all" Click="OnStartAll" Style="{DynamicResource Zenvix.Button.Primary}" Height="34" Margin="0,0,5,0" />
+                <Button x:Name="StopAllButton" Content="Stop all" Click="OnStopAll" Style="{DynamicResource Zenvix.Button.Ghost}" Height="34" Margin="5,0,0,0" />
+            </UniformGrid>
+
+            <Separator Background="{DynamicResource BorderBrush}" Margin="4,6" />
+
+            <!-- Actions -->
+            <Button Style="{StaticResource RowButton}" Click="OnOpen">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="↗" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Open Zenvix" FontWeight="SemiBold" />
+                </DockPanel>
+            </Button>
+            <Button Style="{StaticResource RowButton}" Click="OnOpenPage" Tag="Websites">
+                <TextBlock Text="Websites" />
+            </Button>
+            <Button Style="{StaticResource RowButton}" Click="OnOpenPage" Tag="Settings">
+                <TextBlock Text="Settings &amp; updates" />
+            </Button>
+            <Separator Background="{DynamicResource BorderBrush}" Margin="4,6" />
+            <Button Style="{StaticResource RowButton}" Click="OnExit">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="stops all services" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="Exit Zenvix" Foreground="{DynamicResource ErrorBrush}" FontWeight="SemiBold" />
+                </DockPanel>
+            </Button>
+        </StackPanel>
+    </Border>
+</Window>

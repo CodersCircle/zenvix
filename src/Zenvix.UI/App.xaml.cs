@@ -60,11 +60,14 @@ namespace Zenvix.UI
             mainWindow.Show();
 
             // Runs in the tray like XAMPP / Laragon, with the dashboard's service controls.
-            _tray = new Zenvix.UI.Services.TrayIcon(
+            var flyout = new Zenvix.UI.Views.TrayFlyout(
                 ServiceProvider.GetRequiredService<IServicesOrchestrator>(),
-                show: ShowMainWindow,
+                ServiceProvider.GetRequiredService<IAppUpdaterService>().CurrentVersion,
+                open: ShowMainWindow,
+                openPage: page => { ShowMainWindow(); mainVm.NavigateCommand.Execute(page); },
                 stopAll: () => { if (mainVm.StopAllServicesCommand.CanExecute(null)) mainVm.StopAllServicesCommand.Execute(null); },
                 exit: ExitZenvix);
+            _tray = new Zenvix.UI.Services.TrayIcon(ServiceProvider.GetRequiredService<IServicesOrchestrator>(), flyout);
             SessionEnding += (_, _) => IsExiting = true; // Windows shutdown / installer closing Zenvix
 
             // Quietly copy databases from XAMPP / WAMP / Laragon / a local MySQL into Zenvix MySQL, once per
