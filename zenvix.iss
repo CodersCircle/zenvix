@@ -12,7 +12,7 @@
 ; so the in-app updater (which reads the versions/ folder on GitHub) offers it.
 ; â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
-#define AppVersion "1.1.1"
+#define AppVersion "1.1.2"
 
 [Setup]
 ; No explicit AppId: Inno uses AppName ("Zenvix"), the same as every earlier installer,
@@ -74,6 +74,9 @@ Name: "{autodesktop}\Zenvix"; Filename: "{app}\Zenvix.exe"; Tasks: desktopicon
 
 [Run]
 Description: "Launch Zenvix"; Filename: "{app}\Zenvix.exe"; Flags: nowait postinstall skipifsilent
+; In-app updates run this installer silently (/VERYSILENT), where the line above is skipped:
+; start Zenvix again after a silent update, as the normal (non-admin) user.
+Filename: "{app}\Zenvix.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 ; Stop only processes running from the Zenvix folder (never XAMPP/Herd/Laragon or system services).

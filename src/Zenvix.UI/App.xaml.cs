@@ -14,8 +14,30 @@ namespace Zenvix.UI
     {
         public static IServiceProvider ServiceProvider { get; private set; } = null!;
 
+        /// <summary>True when Zenvix is really quitting (tray → Exit, Windows shutdown, update); otherwise closing hides to the tray.</summary>
+        public static bool IsExiting { get; private set; }
+
+        private static System.Threading.Mutex? _singleInstance;
+        private static System.Threading.EventWaitHandle? _showSignal;
+        private Zenvix.UI.Services.TrayIcon? _tray;
+
         protected override void OnStartup(StartupEventArgs e)
         {
+            // One Zenvix at a time: starting it again (Start menu, desktop icon) shows the running one,
+            // instead of a second copy fighting over ports 80/3307.
+            var id = "Zenvix-" + Environment.UserName;
+            _singleInstance = new System.Threading.Mutex(true, id + "-instance", out var isFirst);
+            _showSignal = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, id + "-show");
+            if (!isFirst)
+            {
+                _showSignal.Set();
+                IsExiting = true;
+                Shutdown();
+                return;
+            }
+            System.Threading.ThreadPool.RegisterWaitForSingleObject(_showSignal,
+                (_, _) => Dispatcher.BeginInvoke(ShowMainWindow), null, -1, false);
+
             Zenvix.Shared.LoggingConfiguration.Setup();
             RegisterGlobalExceptionHandlers();
 
@@ -32,8 +54,18 @@ namespace Zenvix.UI
 
             // Launch Main Window
             var mainWindow = new MainWindow();
-            mainWindow.DataContext = ServiceProvider.GetRequiredService<MainViewModel>();
+            var mainVm = ServiceProvider.GetRequiredService<MainViewModel>();
+            mainWindow.DataContext = mainVm;
+            MainWindow = mainWindow;
             mainWindow.Show();
+
+            // Runs in the tray like XAMPP / Laragon, with the dashboard's service controls.
+            _tray = new Zenvix.UI.Services.TrayIcon(
+                ServiceProvider.GetRequiredService<IServicesOrchestrator>(),
+                show: ShowMainWindow,
+                stopAll: () => { if (mainVm.StopAllServicesCommand.CanExecute(null)) mainVm.StopAllServicesCommand.Execute(null); },
+                exit: ExitZenvix);
+            SessionEnding += (_, _) => IsExiting = true; // Windows shutdown / installer closing Zenvix
 
             // Quietly copy databases from XAMPP / WAMP / Laragon / a local MySQL into Zenvix MySQL, once per
             // database, so projects keep their data even if that stack is uninstalled. Log only, no UI.
@@ -90,8 +122,31 @@ namespace Zenvix.UI
             };
         }
 
+        private void ShowMainWindow()
+        {
+            if (MainWindow == null) return;
+            MainWindow.Show();
+            if (MainWindow.WindowState == WindowState.Minimized) MainWindow.WindowState = WindowState.Normal;
+            MainWindow.Activate();
+            MainWindow.Topmost = true;  // bring to front even when another app has focus
+            MainWindow.Topmost = false;
+            MainWindow.Focus();
+        }
+
+        public static void ShowTrayHint() => (Current as App)?._tray?.ShowHint();
+
+        /// <summary>Tray → Exit Zenvix: stop services and quit for real.</summary>
+        public void ExitZenvix()
+        {
+            IsExiting = true;
+            MainWindow?.Close();
+            Shutdown();
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
+            _tray?.Dispose();
+            if (ServiceProvider == null) { base.OnExit(e); return; } // second instance: nothing to stop
             Serilog.Log.Information("Zenvix shutting down – stopping managed services.");
             try { ServiceProvider?.GetService<Zenvix.Modules.Deployment.IShareTunnelService>()?.StopAll(); } catch { }
             try { ServiceProvider?.GetService<Zenvix.Modules.Scaling.IScalingManager>()?.StopAll(); } catch { }

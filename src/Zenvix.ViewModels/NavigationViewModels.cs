@@ -69,6 +69,14 @@ namespace Zenvix.ViewModels
 
         public string AppVersion => _updater?.CurrentVersion ?? "1.0.0";
 
+        /// <summary>Settings → Interface size (Auto fits the window; Ctrl + / Ctrl − / Ctrl 0 also work).</summary>
+        public string[] InterfaceSizes => Zenvix.ViewModels.Services.UiScale.Options;
+        public string InterfaceSize
+        {
+            get => Zenvix.ViewModels.Services.UiScale.Current;
+            set { Zenvix.ViewModels.Services.UiScale.Set(value); OnPropertyChanged(); }
+        }
+
         public SettingsViewModel() { } // Design-time constructor
 
         /// <summary>Settings → SDKs & Updates panel.</summary>
