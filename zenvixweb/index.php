@@ -1,6 +1,6 @@
-<?php require __DIR__ . '/includes/site.php'; ?>
+<?php require_once __DIR__ . '/includes/site.php'; ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 
 <head>
     <meta charset="UTF-8">
@@ -8,6 +8,14 @@
     <title><?= e(c('seo.title')) ?></title>
     <meta name="description" content="<?= e(c('seo.description')) ?>">
     <link rel="icon" href="<?= e(c('branding.favicon')) ?>">
+    <script>
+        (function() {
+            var t = localStorage.getItem('zenvix_theme') || 'light';
+            var active = (t === 'system') ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+            document.documentElement.setAttribute('data-theme', active);
+            document.documentElement.setAttribute('data-theme-mode', t);
+        })();
+    </script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +39,7 @@
     <!-- Header Navigation -->
     <header class="navbar" id="site-header">
         <div class="nav-container">
-            <a href="#" class="brand-logo" id="logo-link">
+            <a href="./" class="brand-logo" id="logo-link">
                 <img src="<?= e(c('branding.site_logo')) ?>" alt="Zenvix Logo" class="nav-logo-img">
                 <span class="india-badge">
                     <span class="india-flag-dots">
@@ -44,23 +52,36 @@
             </a>
             <nav class="nav-menu" id="main-navigation">
                 <a href="#features" class="nav-item">Features</a>
-                <a href="#guide" class="nav-item">Setup Guide</a>
-                <a href="#requirements" class="nav-item">Requirements</a>
-                <a href="versions.php" class="nav-item active">Versions</a>
+                <a href="versions.php" class="nav-item">Versions</a>
                 <?php if (donation_visible()): ?><a href="#support" class="nav-item nav-support"><i data-lucide="heart"></i> Support</a><?php endif; ?>
             </nav>
             <div class="nav-actions">
+                <!-- Theme Switcher (Light Default) -->
+                <div class="theme-toggle-wrapper">
+                    <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Toggle theme" title="Theme (Light / Dark / System)">
+                        <i data-lucide="sun" class="theme-icon theme-icon-sun"></i>
+                        <i data-lucide="moon" class="theme-icon theme-icon-moon"></i>
+                    </button>
+                    <div class="theme-dropdown" id="theme-dropdown">
+                        <button type="button" class="theme-option" data-theme="light"><i data-lucide="sun"></i> Light</button>
+                        <button type="button" class="theme-option" data-theme="dark"><i data-lucide="moon"></i> Dark</button>
+                        <button type="button" class="theme-option" data-theme="system"><i data-lucide="monitor"></i> System</button>
+                    </div>
+                </div>
+
+                <!-- Combined Single Pill arranged in Column -->
+                <div class="nav-stats-pill" id="nav-stats-pill">
+                    <span class="pill-col-top">Latest <strong class="zx-version">v<?= e(c('download.version')) ?></strong></span>
+                    <span class="pill-col-bottom"><span class="pulse-green-dot"></span><strong id="download-counter"><?= number_format((int)c('download.counter_base')) ?></strong> Downloads</span>
+                </div>
+
+                <!-- Download button kept in last position -->
                 <div class="nav-download-wrapper">
                     <a href="<?= e(c('download.url')) ?>"
                         class="btn btn-primary btn-sm" id="nav-download-btn" download>
                         <i data-lucide="download"></i> <?= e(c('download.nav_label')) ?>
                     </a>
                     <span class="os-warning">Only for Windows</span>
-                </div>
-                <span class="latest-version nav-latest">Latest <strong class="zx-version">v<?= e(c('download.version')) ?></strong></span>
-                <div class="download-stats compact-stats" id="download-stats-container">
-                    <span class="pulse-green-dot"></span>
-                    <span class="stats-text"><strong id="download-counter"><?= number_format((int)c('download.counter_base')) ?></strong> Downloads</span>
                 </div>
             </div>
         </div>
@@ -91,7 +112,7 @@
                         class="btn btn-primary btn-lg btn-glow" id="hero-download-btn" download>
                         <i data-lucide="download"></i> <?= e(c('download.hero_label')) ?> <span class="btn-meta">(<?= e(c('download.size')) ?>)</span>
                     </a>
-                    <span class="latest-version">Latest <strong class="zx-version">v<?= e(c('download.version')) ?></strong></span>
+
                     <span class="os-warning">Only for Windows</span>
                 </div>
                 <a href="#features" class="btn btn-secondary btn-lg" id="hero-explore-btn">
@@ -340,11 +361,11 @@
 
             <div class="features-grid">
                 <?php foreach (c('features.items', []) as $item): ?>
-                <div class="feature-card glass-card">
-                    <div class="feature-icon"><i data-lucide="<?= e($item['icon'] ?? 'sparkles') ?>"></i></div>
-                    <h3><?= e($item['title'] ?? '') ?></h3>
-                    <p><?= fmt($item['text'] ?? '') ?></p>
-                </div>
+                    <div class="feature-card glass-card">
+                        <div class="feature-icon"><i data-lucide="<?= e($item['icon'] ?? 'sparkles') ?>"></i></div>
+                        <h3><?= e($item['title'] ?? '') ?></h3>
+                        <p><?= fmt($item['text'] ?? '') ?></p>
+                    </div>
                 <?php endforeach; ?>
             </div>
         </div>
@@ -360,19 +381,19 @@
 
             <div class="steps-container">
                 <?php foreach (c('guide.steps', []) as $n => $step): ?>
-                <div class="step-item">
-                    <div class="step-number"><?= $n + 1 ?></div>
-                    <div class="step-content glass-card">
-                        <h3><?= e($step['title'] ?? '') ?></h3>
-                        <p><?= fmt($step['text'] ?? '') ?></p>
-                        <?php if ($n === 0 && c('guide.smartscreen_note')): ?>
-                        <p class="smartscreen-note">
-                            <i data-lucide="shield-check"></i>
-                            <span><?= fmt(c('guide.smartscreen_note')) ?></span>
-                        </p>
-                        <?php endif; ?>
+                    <div class="step-item">
+                        <div class="step-number"><?= $n + 1 ?></div>
+                        <div class="step-content glass-card">
+                            <h3><?= e($step['title'] ?? '') ?></h3>
+                            <p><?= fmt($step['text'] ?? '') ?></p>
+                            <?php if ($n === 0 && c('guide.smartscreen_note')): ?>
+                                <p class="smartscreen-note">
+                                    <i data-lucide="shield-check"></i>
+                                    <span><?= fmt(c('guide.smartscreen_note')) ?></span>
+                                </p>
+                            <?php endif; ?>
+                        </div>
                     </div>
-                </div>
                 <?php endforeach; ?>
             </div>
         </div>
@@ -388,7 +409,7 @@
 
                     <ul class="req-list">
                         <?php foreach (c('requirements.items', []) as $req): ?>
-                        <li><strong><?= e($req['label'] ?? '') ?>:</strong> <?= fmt($req['value'] ?? '') ?></li>
+                            <li><strong><?= e($req['label'] ?? '') ?>:</strong> <?= fmt($req['value'] ?? '') ?></li>
                         <?php endforeach; ?>
                     </ul>
                 </div>
@@ -456,9 +477,9 @@
             <!-- Link Column 3 -->
             <div class="footer-links-column">
                 <h4>Legal & Trust</h4>
-                <a href="#" class="legal-link" data-doc="privacy">Privacy Policy</a>
-                <a href="#" class="legal-link" data-doc="terms">Terms of Service</a>
-                <a href="#" class="legal-link" data-doc="agreement">User Agreement</a>
+                <a href="javascript:void(0)" class="legal-link" data-doc="privacy">Privacy Policy</a>
+                <a href="javascript:void(0)" class="legal-link" data-doc="terms">Terms of Service</a>
+                <a href="javascript:void(0)" class="legal-link" data-doc="agreement">User Agreement</a>
             </div>
         </div>
 
@@ -466,6 +487,7 @@
         <div class="container footer-bottom">
             <div class="footer-copyright">
                 <span><?= e(c('footer.copyright')) ?></span>
+                <span class="footer-version">V: <strong class="zx-version">v<?= e(c('download.version')) ?></strong></span>
             </div>
         </div>
     </footer>
@@ -534,7 +556,9 @@
     </div>
 
     <!-- Initialize Lucide Icons & Interactive Features -->
-    <script>window.ZENVIX_SITE = <?= json_encode(['version' => c('download.version'), 'historic' => (int)c('download.counter_base')]) ?>;</script>
+    <script>
+        window.ZENVIX_SITE = <?= json_encode(['version' => c('download.version'), 'historic' => (int)c('download.counter_base')]) ?>;
+    </script>
     <script src="js/app.js" defer></script>
     <script src="assets/js/support.js" defer></script>
 </body>

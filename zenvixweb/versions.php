@@ -1,6 +1,6 @@
-<?php require __DIR__ . '/includes/site.php'; ?>
+<?php require_once __DIR__ . '/includes/site.php'; ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 
 <head>
     <meta charset="UTF-8">
@@ -9,6 +9,14 @@
     <meta name="description"
         content="View official releases, updates, and live git push activity for Zenvix Developer Workstation.">
     <link rel="icon" href="<?= e(c('branding.favicon')) ?>">
+    <script>
+        (function() {
+            var t = localStorage.getItem('zenvix_theme') || 'light';
+            var active = (t === 'system') ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+            document.documentElement.setAttribute('data-theme', active);
+            document.documentElement.setAttribute('data-theme-mode', t);
+        })();
+    </script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -266,19 +274,37 @@
             </a>
             <nav class="nav-menu" id="main-navigation">
                 <a href="./#features" class="nav-item">Features</a>
-                <a href="./#guide" class="nav-item">Setup Guide</a>
-                <a href="./#requirements" class="nav-item">Requirements</a>
                 <a href="versions.php" class="nav-item active">Versions</a>
                 <?php if (donation_visible()): ?><a href="./#support" class="nav-item">Support</a><?php endif; ?>
             </nav>
             <div class="nav-actions">
+                <!-- Theme Switcher (Light Default) -->
+                <div class="theme-toggle-wrapper">
+                    <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Toggle theme" title="Theme (Light / Dark / System)">
+                        <i data-lucide="sun" class="theme-icon theme-icon-sun"></i>
+                        <i data-lucide="moon" class="theme-icon theme-icon-moon"></i>
+                    </button>
+                    <div class="theme-dropdown" id="theme-dropdown">
+                        <button type="button" class="theme-option" data-theme="light"><i data-lucide="sun"></i> Light</button>
+                        <button type="button" class="theme-option" data-theme="dark"><i data-lucide="moon"></i> Dark</button>
+                        <button type="button" class="theme-option" data-theme="system"><i data-lucide="monitor"></i> System</button>
+                    </div>
+                </div>
+
+                <!-- Combined Single Pill arranged in Column -->
+                <div class="nav-stats-pill" id="nav-stats-pill">
+                    <span class="pill-col-top">Latest <strong class="zx-version">v<?= e(c('download.version')) ?></strong></span>
+                    <span class="pill-col-bottom"><span class="pulse-green-dot"></span><strong id="download-counter"><?= number_format((int)c('download.counter_base')) ?></strong> Downloads</span>
+                </div>
+
+                <!-- Download button kept in last position -->
                 <div class="nav-download-wrapper">
                     <a href="<?= e(c('download.url')) ?>"
                         class="btn btn-primary btn-sm" id="nav-download-btn" download>
-                        <i data-lucide="download"></i> Download Setup
+                        <i data-lucide="download"></i> <?= e(c('download.nav_label')) ?>
                     </a>
+                    <span class="os-warning">Only for Windows</span>
                 </div>
-                <span class="latest-version nav-latest">Latest <strong class="zx-version">v<?= e(c('download.version')) ?></strong></span>
             </div>
         </div>
     </header>
@@ -343,29 +369,28 @@
             <div class="footer-links-column">
                 <h4>Product</h4>
                 <a href="./#features">Features</a>
-                <a href="./#guide">Setup Guide</a>
-                <a href="./#requirements">Requirements</a>
                 <a href="versions.php">Version History</a>
                 <a href="<?= e(c('download.url')) ?>" download>Download Setup <span class="zx-version">v<?= e(c('download.version')) ?></span></a>
             </div>
 
             <div class="footer-links-column">
                 <h4>Resources</h4>
-                <a href="https://github.com/CodersCircle/zenvix" target="_blank" rel="noopener">GitHub Repository</a>
-                <a href="https://github.com/CodersCircle/zenvix/releases" target="_blank" rel="noopener">Releases</a>
-                <a href="https://github.com/CodersCircle/zenvix/issues" target="_blank" rel="noopener">Issue Tracker</a>
+                <a href="<?= e(c('footer.github_url')) ?>" target="_blank" rel="noopener">GitHub Repository</a>
+                <a href="<?= e(c('footer.releases_url')) ?>" target="_blank" rel="noopener">Releases</a>
+                <a href="<?= e(c('footer.issues_url')) ?>" target="_blank" rel="noopener">Issue Tracker</a>
             </div>
 
             <div class="footer-links-column">
                 <h4>Legal</h4>
-                <a href="./">Privacy Policy</a>
-                <a href="./">Terms of Service</a>
+                <a href="./#privacy">Privacy Policy</a>
+                <a href="./#terms">Terms of Service</a>
             </div>
         </div>
 
         <div class="container footer-bottom">
             <div class="footer-copyright">
-                <span>&copy; 2026 Zenvix. Built with ❤️ in India.</span>
+                <span><?= e(c('footer.copyright')) ?></span>
+                <span class="footer-version">V: <strong class="zx-version">v<?= e(c('download.version')) ?></strong></span>
             </div>
         </div>
     </footer>

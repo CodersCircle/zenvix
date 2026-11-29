@@ -28,3 +28,5 @@ window.addEventListener('load', () => {
     new QRCode(box, { text: box.dataset.upi, width: 200, height: 200, colorDark: '#0b1020', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
     box.removeAttribute('title');
 });
+
+

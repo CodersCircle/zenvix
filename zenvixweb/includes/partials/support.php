@@ -28,7 +28,8 @@
                     <div class="support-qr" id="upi-qr" data-upi="<?= e(upi_link()) ?>" role="img" aria-label="UPI QR code to support Zenvix"></div>
                     <p class="support-note"><?= fmt(c('donation.upi_note')) ?></p>
                     <?php endif; ?>
-                    <?php if (c('donation.upi_id') !== ''): ?>
+
+                                        <?php if (c('donation.upi_id') !== ''): ?>
                     <div class="support-upi">
                         <span class="support-upi-label">UPI ID</span>
                         <code id="upi-id"><?= e(c('donation.upi_id')) ?></code>

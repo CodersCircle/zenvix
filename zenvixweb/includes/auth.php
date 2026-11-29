@@ -1,12 +1,13 @@
 <?php
 /**
- * Admin authentication: passwordless e-mail OTP.
+ * Admin authentication: e-mail + password.
  *
- * - OTP: 6 random digits, stored only as an HMAC (secret key in data/), expires (default 10 min),
- *   single use, max 5 wrong attempts, then it is burned.
- * - Rate limits: 1 code per 60 s per e-mail (resend cooldown), 5 per hour per e-mail, 10 per hour per IP,
- *   20 wrong codes per hour per IP (then the IP is locked for an hour).
- * - The same answer is given whether or not an e-mail is an admin (no account discovery).
+ * - Passwords are stored only as password_hash() (bcrypt/argon2) and re-hashed when PHP's default improves.
+ * - Lockouts: 5 failed sign-ins per account or 10 per IP within 15 minutes.
+ * - The same message for "no such admin" and "wrong password", with the same timing (no account discovery).
+ * - Forgotten password: a 6-digit code is e-mailed (needs SMTP). Codes are stored only as an HMAC,
+ *   expire (default 10 min), are single use and burned after 5 wrong tries; resend after 60 s,
+ *   5 per hour per e-mail, 10 per hour per IP.
  * - Sessions: strict cookies, regenerated on login, 30 min idle / 8 h absolute timeout,
  *   bound to the browser, "sign out everywhere" via a session generation counter.
  * - Every form carries a CSRF token.
@@ -15,6 +16,64 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/mailer.php';
+
+const LOGIN_WINDOW = 900;               // 15 minutes
+const LOGIN_FAILS_PER_ACCOUNT = 5;
+const LOGIN_FAILS_PER_IP = 10;
+const PASSWORD_MIN = 8;
+/** Verified against when the e-mail is unknown, so both cases take the same time. */
+const DUMMY_HASH = '$2y$12$5PRr98jbVy6ZJ1ULkbgmcuMrSPbVrjshf5wHkaagTROQC3Q7KJVwi';
+/** Passwords that get a "change your password" warning. */
+const WEAK_PASSWORDS = ['password', 'password1', 'password123', '12345678', '123456789', 'admin123', 'admin@123', 'qwerty123', 'zenvix123', 'welcome1'];
+
+/** Checks e-mail + password. Returns the admin row, or a message to show. */
+function attempt_login(string $email, string $password): array|string
+{
+    $email = strtolower(trim($email));
+    $ip = client_ip();
+    if (hits('login_fail_ip:' . $ip, LOGIN_WINDOW) >= LOGIN_FAILS_PER_IP) {
+        return 'Too many failed sign-ins from your network. Try again in 15 minutes.';
+    }
+    if (hits('login_fail_acct:' . $email, LOGIN_WINDOW) >= LOGIN_FAILS_PER_ACCOUNT) {
+        return 'Too many failed sign-ins for this account. Try again in 15 minutes, or reset your password.';
+    }
+
+    $admin = filter_var($email, FILTER_VALIDATE_EMAIL) ? find_admin($email) : null;
+    $hash = (string)($admin['password_hash'] ?? '');
+    $ok = password_verify($password, $hash !== '' ? $hash : DUMMY_HASH) && $admin && $hash !== '';
+    if (!$ok) {
+        hit('login_fail_ip:' . $ip);
+        hit('login_fail_acct:' . $email);
+        audit('Failed sign-in', $email);
+        return 'E-mail or password is incorrect.';
+    }
+    if (password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+        db()->prepare('UPDATE zx_admins SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $admin['id']]);
+    }
+    // A starter/common password is allowed (you may keep it), but the panel keeps warning until it is changed.
+    $_SESSION['weak_password'] = in_array(strtolower($password), WEAK_PASSWORDS, true) || strlen($password) < PASSWORD_MIN;
+    return $admin;
+}
+
+/** Null when the new password is acceptable, otherwise the reason. */
+function password_problem(string $new, string $confirm): ?string
+{
+    if ($new !== $confirm) return 'The two passwords don\'t match.';
+    if (strlen($new) < PASSWORD_MIN) return 'Use at least ' . PASSWORD_MIN . ' characters.';
+    if (strlen($new) > 200) return 'That password is too long.';
+    if (in_array(strtolower($new), WEAK_PASSWORDS, true)) return 'That password is too common. Choose something harder to guess.';
+    return null;
+}
+
+function set_password(int $adminId, string $new): void
+{
+    db()->prepare('UPDATE zx_admins SET password_hash = ? WHERE id = ?')->execute([password_hash($new, PASSWORD_DEFAULT), $adminId]);
+}
+
+function smtp_ready(): bool
+{
+    return SmtpMailer::fromSettings()->isConfigured();
+}
 
 const OTP_RESEND_SECONDS = 60;
 const OTP_MAX_ATTEMPTS = 5;
@@ -97,7 +156,7 @@ function current_admin(): ?array
         unset($_SESSION['admin']);
         return null;
     }
-    $st = db()->prepare('SELECT * FROM admins WHERE id = ?');
+    $st = db()->prepare('SELECT * FROM zx_admins WHERE id = ?');
     $st->execute([$s['id']]);
     $admin = $st->fetch() ?: null;
     if (!$admin) {
@@ -124,7 +183,7 @@ function sign_in(array $admin): void
     $_SESSION = ['csrf' => bin2hex(random_bytes(32))];
     $_SESSION['admin'] = ['id' => (int)$admin['id'], 'since' => time(), 'last' => time(),
         'fp' => fingerprint(), 'gen' => (int)setting('security.session_gen', 1)];
-    db()->prepare('UPDATE admins SET last_login = ? WHERE id = ?')->execute([time(), $admin['id']]);
+    db()->prepare('UPDATE zx_admins SET last_login = ? WHERE id = ?')->execute([time(), $admin['id']]);
     audit('Signed in', $admin['email']);
 }
 
@@ -140,12 +199,12 @@ function sign_out(): void
 
 function admin_exists(): bool
 {
-    return (int)db()->query('SELECT COUNT(*) FROM admins')->fetchColumn() > 0;
+    return (int)db()->query('SELECT COUNT(*) FROM zx_admins')->fetchColumn() > 0;
 }
 
 function find_admin(string $email): ?array
 {
-    $st = db()->prepare('SELECT * FROM admins WHERE email = ?');
+    $st = db()->prepare('SELECT * FROM zx_admins WHERE email = ?');
     $st->execute([strtolower(trim($email))]);
     return $st->fetch() ?: null;
 }
@@ -189,9 +248,9 @@ function issue_otp(string $email, string $purpose, bool $mustBeAdmin, string $pa
     }
 
     // Only the newest code for an address/purpose is valid.
-    db()->prepare('UPDATE otps SET used = 1 WHERE email = ? AND purpose = ? AND used = 0')->execute([$email, $purpose]);
+    db()->prepare('UPDATE zx_otps SET used = 1 WHERE email = ? AND purpose = ? AND used = 0')->execute([$email, $purpose]);
     $code = str_pad((string)random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
-    db()->prepare('INSERT INTO otps(email, purpose, code_hash, payload, created_at, expires_at, ip) VALUES(?, ?, ?, ?, ?, ?, ?)')
+    db()->prepare('INSERT INTO zx_otps(email, purpose, code_hash, payload, created_at, expires_at, ip) VALUES(?, ?, ?, ?, ?, ?, ?)')
         ->execute([$email, $purpose, otp_hash($email, $purpose, $code), $payload, time(), time() + otp_minutes() * 60, $ip]);
 
     try {
@@ -218,14 +277,14 @@ function verify_otp(string $email, string $purpose, string $code): array|string
     if (hits('fail_ip:' . $ip, 3600) >= FAILS_MAX_PER_IP_HOUR) return 'Too many failed attempts from your network. Try again in an hour.';
 
     $code = preg_replace('/\D/', '', $code);
-    $st = db()->prepare('SELECT * FROM otps WHERE email = ? AND purpose = ? AND used = 0 ORDER BY id DESC LIMIT 1');
+    $st = db()->prepare('SELECT * FROM zx_otps WHERE email = ? AND purpose = ? AND used = 0 ORDER BY id DESC LIMIT 1');
     $st->execute([$email, $purpose]);
     $otp = $st->fetch();
 
     $fail = function (string $msg) use ($ip, $email, $otp): string {
         hit('fail_ip:' . $ip);
         if ($otp) {
-            db()->prepare('UPDATE otps SET attempts = attempts + 1, used = CASE WHEN attempts + 1 >= ? THEN 1 ELSE used END WHERE id = ?')
+            db()->prepare('UPDATE zx_otps SET attempts = attempts + 1, used = CASE WHEN attempts + 1 >= ? THEN 1 ELSE used END WHERE id = ?')
                 ->execute([OTP_MAX_ATTEMPTS, $otp['id']]);
         }
         audit('Wrong or expired code', $email);
@@ -240,6 +299,6 @@ function verify_otp(string $email, string $purpose, string $code): array|string
         return $fail($left > 0 ? "Wrong code. {$left} attempt(s) left." : 'Wrong code. Request a new one.');
     }
 
-    db()->prepare('UPDATE otps SET used = 1 WHERE id = ?')->execute([$otp['id']]);
+    db()->prepare('UPDATE zx_otps SET used = 1 WHERE id = ?')->execute([$otp['id']]);
     return $otp;
 }

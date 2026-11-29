@@ -1,7 +1,7 @@
 <?php
 /**
  * Zenvix website – shared core (no external packages).
- * Storage: SQLite in data/ (blocked from the web), settings stored as JSON values.
+ * Storage: see storage.php (MySQL via includes/config.php, or SQLite in data/).
  */
 declare(strict_types=1);
 
@@ -19,84 +19,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-// ───────────────────────── storage ─────────────────────────
-
-function db(): PDO
-{
-    static $pdo = null;
-    if ($pdo) return $pdo;
-    if (!is_dir(ZX_DATA)) {
-        @mkdir(ZX_DATA, 0750, true);
-    }
-    protect_data_dir();
-    $pdo = new PDO('sqlite:' . ZX_DATA . '/zenvix.sqlite', null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-    $pdo->exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;');
-    $pdo->exec(<<<SQL
-        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS admins (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            name TEXT NOT NULL DEFAULT '',
-            avatar TEXT NOT NULL DEFAULT '',
-            created_at INTEGER NOT NULL,
-            last_login INTEGER
-        );
-        CREATE TABLE IF NOT EXISTS otps (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL COLLATE NOCASE,
-            purpose TEXT NOT NULL,
-            code_hash TEXT NOT NULL,
-            payload TEXT NOT NULL DEFAULT '',
-            created_at INTEGER NOT NULL,
-            expires_at INTEGER NOT NULL,
-            attempts INTEGER NOT NULL DEFAULT 0,
-            used INTEGER NOT NULL DEFAULT 0,
-            ip TEXT NOT NULL DEFAULT ''
-        );
-        CREATE INDEX IF NOT EXISTS otps_email ON otps(email, purpose);
-        CREATE TABLE IF NOT EXISTS hits (bucket TEXT NOT NULL, ts INTEGER NOT NULL);
-        CREATE INDEX IF NOT EXISTS hits_bucket ON hits(bucket, ts);
-        CREATE TABLE IF NOT EXISTS audit (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ts INTEGER NOT NULL,
-            ip TEXT NOT NULL,
-            email TEXT NOT NULL DEFAULT '',
-            event TEXT NOT NULL
-        );
-    SQL);
-    return $pdo;
-}
-
-/** data/ must never be served: deny files for Apache/LiteSpeed (Nginx: see ADMIN.md). */
-function protect_data_dir(): void
-{
-    $ht = ZX_DATA . '/.htaccess';
-    if (!is_file($ht)) {
-        @file_put_contents($ht, "Require all denied\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
-        @file_put_contents(ZX_DATA . '/index.html', '');
-    }
-}
-
-function setting(string $key, mixed $default = null): mixed
-{
-    $cache = &$GLOBALS['__zx_settings'];
-    $cache ??= [];
-    if (array_key_exists($key, $cache)) return $cache[$key];
-    $st = db()->prepare('SELECT value FROM settings WHERE key = ?');
-    $st->execute([$key]);
-    $v = $st->fetchColumn();
-    return $cache[$key] = ($v === false ? $default : json_decode((string)$v, true));
-}
-
-function set_setting(string $key, mixed $value): void
-{
-    db()->prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-        ->execute([$key, json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-    $GLOBALS['__zx_settings'][$key] = $value;
-}
+require_once __DIR__ . '/storage.php';
 
 /** Times in e-mails and the activity log use the site's timezone (default: India). */
 function apply_timezone(): void
@@ -111,12 +34,15 @@ function apply_timezone(): void
 
 // ───────────────────────── secrets ─────────────────────────
 
-/** 32-byte key in data/secret.key, used for OTP hashing and encrypting the SMTP password. */
+/** 32-byte app key: 'app_key' in config.php, else data/secret.key. Used for codes and encrypting the SMTP password. */
 function app_key(): string
 {
     static $key = null;
     if ($key) return $key;
-    db();
+    $configured = (string)config('app_key', '');
+    if (strlen($configured) >= 32) return $key = hash('sha256', $configured, true);
+    if (!is_dir(ZX_DATA)) @mkdir(ZX_DATA, 0750, true);
+    protect_data_dir();
     $file = ZX_DATA . '/secret.key';
     if (!is_file($file)) {
         file_put_contents($file, base64_encode(random_bytes(32)), LOCK_EX);
@@ -199,8 +125,11 @@ function asset_url(string $path): string
 function audit(string $event, string $email = ''): void
 {
     try {
-        db()->prepare('INSERT INTO audit(ts, ip, email, event) VALUES(?, ?, ?, ?)')->execute([time(), client_ip(), $email, $event]);
-        db()->exec('DELETE FROM audit WHERE id NOT IN (SELECT id FROM audit ORDER BY id DESC LIMIT 2000)');
+        db()->prepare('INSERT INTO zx_audit(ts, ip, email, event) VALUES(?, ?, ?, ?)')->execute([time(), client_ip(), $email, $event]);
+        if (random_int(1, 20) === 1) {
+            $cut = db()->query('SELECT id FROM zx_audit ORDER BY id DESC LIMIT 1 OFFSET 2000')->fetchColumn();
+            if ($cut) db()->prepare('DELETE FROM zx_audit WHERE id <= ?')->execute([$cut]);
+        }
     } catch (Throwable) {
     }
 }
@@ -210,20 +139,20 @@ function audit(string $event, string $email = ''): void
 /** Counts events in a bucket within a window (seconds). */
 function hits(string $bucket, int $window): int
 {
-    $st = db()->prepare('SELECT COUNT(*) FROM hits WHERE bucket = ? AND ts > ?');
+    $st = db()->prepare('SELECT COUNT(*) FROM zx_hits WHERE bucket = ? AND ts > ?');
     $st->execute([$bucket, time() - $window]);
     return (int)$st->fetchColumn();
 }
 
 function hit(string $bucket): void
 {
-    db()->prepare('INSERT INTO hits(bucket, ts) VALUES(?, ?)')->execute([$bucket, time()]);
-    if (random_int(1, 50) === 1) db()->prepare('DELETE FROM hits WHERE ts < ?')->execute([time() - 86400]);
+    db()->prepare('INSERT INTO zx_hits(bucket, ts) VALUES(?, ?)')->execute([$bucket, time()]);
+    if (random_int(1, 50) === 1) db()->prepare('DELETE FROM zx_hits WHERE ts < ?')->execute([time() - 86400]);
 }
 
 function last_hit(string $bucket): int
 {
-    $st = db()->prepare('SELECT MAX(ts) FROM hits WHERE bucket = ?');
+    $st = db()->prepare('SELECT MAX(ts) FROM zx_hits WHERE bucket = ?');
     $st->execute([$bucket]);
     return (int)$st->fetchColumn();
 }
@@ -260,3 +189,47 @@ function delete_upload(?string $path): void
     $full = ZX_ROOT . '/' . $path;
     if (is_file($full) && str_starts_with(realpath($full) ?: '', realpath(ZX_UPLOADS) ?: '#')) @unlink($full);
 }
+
+/**
+ * Stores an uploaded Windows installer (.exe) under assets/uploads/.
+ * Allows files up to 250 MB.
+ */
+function store_installer_upload(array $file, int $maxBytes = 250_000_000): string
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        $errs = [
+            UPLOAD_ERR_INI_SIZE => 'File exceeds upload_max_filesize in php.ini.',
+            UPLOAD_ERR_FORM_SIZE => 'File exceeds MAX_FILE_SIZE directive.',
+            UPLOAD_ERR_PARTIAL => 'File upload was only partially completed.',
+            UPLOAD_ERR_NO_FILE => 'No installer file was uploaded.',
+            UPLOAD_ERR_NO_TMP_DIR => 'Missing server temporary directory.',
+            UPLOAD_ERR_CANT_WRITE => 'Failed to write file to disk.',
+        ];
+        throw new RuntimeException($errs[$file['error']] ?? 'Installer upload failed.');
+    }
+    if ($file['size'] > $maxBytes) {
+        throw new RuntimeException('Installer file is larger than ' . round($maxBytes / 1e6) . ' MB.');
+    }
+    if (!is_uploaded_file($file['tmp_name'])) {
+        throw new RuntimeException('Invalid uploaded file.');
+    }
+
+    $origName = basename($file['name']);
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    if ($ext !== 'exe') {
+        throw new RuntimeException('Only Windows installer .exe files are allowed.');
+    }
+
+    if (!is_dir(ZX_UPLOADS)) @mkdir(ZX_UPLOADS, 0755, true);
+    $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '', $origName);
+    if ($safeName === '' || !str_ends_with(strtolower($safeName), '.exe')) {
+        $safeName = 'Zenvix-Setup-' . bin2hex(random_bytes(4)) . '.exe';
+    }
+    $targetPath = ZX_UPLOADS . '/' . $safeName;
+    if (!move_uploaded_file($file['tmp_name'], $targetPath)) {
+        throw new RuntimeException('Could not save installer to assets/uploads directory.');
+    }
+    @chmod($targetPath, 0644);
+    return 'assets/uploads/' . $safeName;
+}
+

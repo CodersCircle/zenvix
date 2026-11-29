@@ -72,6 +72,7 @@ final class SmtpMailer
                 $ehlo = $this->cmd("EHLO $ehloHost", 250);
             }
             // Log in only when the server offers it (local relays such as Mailpit don't).
+            // Log in only when the server offers it (local relays such as Mailpit don't; they answer 502).
             if ($this->user !== '' && preg_match('/^250[ -]AUTH/mi', $ehlo)) {
                 $this->cmd('AUTH LOGIN', 334);
                 $this->cmd(base64_encode($this->user), 334);
@@ -178,8 +179,11 @@ function send_otp_email(string $to, string $code, string $purpose, int $minutes)
 {
     $ip = e(client_ip());
     $when = e(date('d M Y, H:i T'));
-    $what = $purpose === 'change_email' ? 'confirm this e-mail address for the Zenvix admin panel'
-        : ($purpose === 'setup' ? 'finish setting up the Zenvix admin panel' : 'sign in to the Zenvix admin panel');
+    $what = match ($purpose) {
+        'reset' => 'reset your Zenvix admin password',
+        'change_email' => 'confirm this e-mail address for the Zenvix admin panel',
+        default => 'sign in to Zenvix',
+    };
     $digits = '';
     foreach (str_split($code) as $d) {
         $digits .= '<td style="width:44px;height:54px;background:#0b1020;border:1px solid #2e3770;border-radius:10px;'
@@ -195,7 +199,7 @@ function send_otp_email(string $to, string $code, string $purpose, int $minutes)
 </table>
 HTML;
     $html = branded_email('Your verification code', "Use this code to {$what}.", $inner,
-        'If you didn\'t request this, you can ignore this e-mail – nobody can sign in without the code. Never share it with anyone, Zenvix will never ask for it.');
+        'If you didn\'t request this, you can ignore this e-mail – nothing changes without the code. Never share it with anyone, Zenvix will never ask for it.');
     $text = "Your Zenvix verification code: $code\n\nUse it to $what. It expires in $minutes minutes and works only once.\n"
         . "Requested from IP " . client_ip() . " on " . date('d M Y, H:i T') . ".\n\nIf you didn't request this, ignore this e-mail.";
     SmtpMailer::fromSettings()->send($to, "$code is your Zenvix verification code", $html, $text);

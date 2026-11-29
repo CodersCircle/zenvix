@@ -5,3 +5,8 @@ data/*
 assets/uploads/*
 !assets/uploads/.htaccess
 !assets/uploads/index.html
+
+# Server settings with database password and secret key
+includes/config.php
+database.sql
+*.sql

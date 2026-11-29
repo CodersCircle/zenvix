@@ -4,11 +4,10 @@ declare(strict_types=1);
 require __DIR__ . '/_layout.php';
 admin_boot();
 
-if (!admin_exists()) redirect('setup.php');
 $admin = require_admin();
 require_csrf();
 
-$tabs = ['overview', 'content', 'branding', 'donation', 'email', 'security', 'profile'];
+$tabs = ['overview', 'content', 'branding', 'donation', 'legal', 'email', 'security', 'profile'];
 $tab = in_array($_GET['tab'] ?? '', $tabs, true) ? $_GET['tab'] : 'overview';
 
 // ───────────────────────── input helpers ─────────────────────────
@@ -65,11 +64,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         save_section('seo', ['title' => in_text('title', 120), 'description' => in_text('description', 300)]);
                         break;
                     case 'download':
-                        $url = clean_url($_POST['url'] ?? '');
-                        if ($url === '') throw new RuntimeException('Enter a valid https:// download link.');
-                        save_section('download', ['url' => $url, 'version' => in_text('version', 20), 'size' => in_text('size', 20),
-                            'nav_label' => in_text('nav_label', 40), 'hero_label' => in_text('hero_label', 60), 'cta_label' => in_text('cta_label', 80),
-                            'counter_base' => max(0, (int)($_POST['counter_base'] ?? 0))]);
+                        $url = trim((string)($_POST['url'] ?? ''));
+                        $size = in_text('size', 20);
+                        if (!empty($_FILES['installer_file']['name']) && ($_FILES['installer_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                            $uploaded = store_installer_upload($_FILES['installer_file']);
+                            $url = $uploaded;
+                            if ($size === '' || $size === '73 MB') {
+                                $bytes = (int)$_FILES['installer_file']['size'];
+                                $size = max(1, round($bytes / 1048576)) . ' MB';
+                            }
+                        }
+                        if ($url === '') throw new RuntimeException('Provide a download link or upload an installer .exe file.');
+                        save_section('download', [
+                            'url' => $url,
+                            'version' => in_text('version', 20),
+                            'size' => $size,
+                            'nav_label' => in_text('nav_label', 40),
+                            'hero_label' => in_text('hero_label', 60),
+                            'cta_label' => in_text('cta_label', 80),
+                            'counter_base' => max(0, (int)($_POST['counter_base'] ?? 0)),
+                        ]);
                         break;
                     case 'hero':
                         save_section('hero', ['badge' => in_text('badge', 120), 'title_start' => in_text('title_start', 80),
@@ -100,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     case 'reset':
                         $target = (string)($_POST['target'] ?? '');
                         if (array_key_exists($target, content_defaults()) && !in_array($target, ['branding', 'donation'], true)) {
-                            db()->prepare('DELETE FROM settings WHERE key = ?')->execute(['content.' . $target]);
+                            db()->prepare('DELETE FROM zx_settings WHERE name = ?')->execute(['content.' . $target]);
                         }
                         break;
                     default:
@@ -153,6 +167,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('ok', 'Donation section saved.');
                 redirect('index.php?tab=donation');
 
+            case 'legal':
+                $doc = (string)($_POST['doc'] ?? '');
+                $body = trim((string)($_POST['content'] ?? ''));
+                if (!in_array($doc, ['privacy', 'terms', 'agreement'], true)) {
+                    throw new RuntimeException('Unknown document type.');
+                }
+                set_setting('legal.' . $doc, $body);
+                $targetFile = ZX_ROOT . '/legal/' . $doc . '.html';
+                @file_put_contents($targetFile, $body);
+                audit("Updated legal document ($doc)", $admin['email']);
+                flash('ok', ucfirst($doc) . ' policy saved successfully.');
+                redirect('index.php?tab=legal#' . $doc);
+
             case 'smtp':
                 $old = setting('smtp', []);
                 $from = in_text('from_email', 190);
@@ -174,31 +201,108 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('index.php?tab=email');
 
             case 'test_email':
-                if (hits('test_mail:' . $admin['id'], 600) >= 5) throw new RuntimeException('Too many test e-mails. Wait a few minutes.');
+                $to = in_text('test_to', 190);
+                if (!filter_var($to, FILTER_VALIDATE_EMAIL)) $to = $admin['email'];
+                if (hits('test_mail:' . $admin['id'], 600) >= 15) throw new RuntimeException('Too many test e-mails. Wait a few minutes.');
                 hit('test_mail:' . $admin['id']);
-                $html = branded_email('SMTP is working 🎉', 'This test was sent from your Zenvix admin panel.',
-                    '<p style="margin:0;font-size:14px;color:#C7D2FE;">Sign-in codes will be delivered like this message.</p>', 'Sent to ' . e($admin['email']) . '.');
-                SmtpMailer::fromSettings()->send($admin['email'], 'Zenvix test e-mail', $html, "SMTP is working. Sign-in codes will be delivered like this message.");
-                flash('ok', 'Test e-mail sent to ' . $admin['email'] . '.');
+
+                $type = in_text('test_type', 30);
+                $mailer = SmtpMailer::fromSettings();
+
+                if ($type === 'donation_thanks') {
+                    $subject = 'Thank you for supporting Zenvix! ❤️';
+                    $html = branded_email(
+                        'Thank you for your generous contribution! 💖',
+                        'We received your voluntary support for Zenvix Open Source Workstation.',
+                        '<div style="background:#0b1020;border:1px solid #232b55;border-radius:12px;padding:20px;margin-bottom:16px;">'
+                        . '<p style="margin:0 0 8px;font-size:16px;color:#34D399;font-weight:700;">✓ Contribution Confirmed</p>'
+                        . '<p style="margin:0;font-size:13px;color:#CBD5E1;line-height:1.6;">Your contribution directly supports server maintenance, native Windows performance tuning, and free developer tools for students and engineers worldwide.</p>'
+                        . '</div>'
+                        . '<p style="margin:0;font-size:13px;color:#A5B4FC;">With gratitude,<br><strong style="color:#FFF;">Team Zenvix (Coders Circle)</strong></p>',
+                        'Sent to ' . e($to) . ' · Voluntary donation receipt'
+                    );
+                    $text = "Thank you for supporting Zenvix!\n\nWe received your voluntary contribution. It directly powers free open-source tools for developers.\n\nWith gratitude,\nTeam Zenvix";
+                } elseif ($type === 'otp') {
+                    $code = (string)random_int(100000, 999999);
+                    $subject = "$code is your Zenvix verification code";
+                    $digits = '';
+                    foreach (str_split($code) as $d) {
+                        $digits .= '<td style="width:44px;height:54px;background:#0b1020;border:1px solid #2e3770;border-radius:10px;'
+                            . 'font-size:26px;font-weight:700;color:#F8FAFC;text-align:center;font-family:Consolas,monospace;">' . $d . '</td><td style="width:8px"></td>';
+                    }
+                    $inner = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 18px;"><tr>' . $digits . '</tr></table>'
+                        . '<p style="margin:0;text-align:center;font-size:13px;color:#C7D2FE;">This sample OTP code expires in <strong>10 minutes</strong> and works only once.</p>';
+                    $html = branded_email('Sample Verification Code', 'Use this code to sign in or reset your password.', $inner, 'Sent to ' . e($to) . ' (Test verification)');
+                    $text = "Your Zenvix verification code is: $code\nExpires in 10 minutes.";
+                } elseif ($type === 'custom') {
+                    $subj = in_text('custom_subject', 120) ?: 'Zenvix Notification';
+                    $msg = in_text('custom_message', 1000) ?: 'This is a message from the Zenvix administrator.';
+                    $subject = $subj;
+                    $html = branded_email(
+                        e($subj),
+                        'Official notification from Zenvix Administration.',
+                        '<div style="background:#0b1020;border:1px solid #232b55;border-radius:12px;padding:20px;color:#E2E8F0;font-size:14px;line-height:1.6;">' . nl2br(e($msg)) . '</div>',
+                        'Delivered to ' . e($to)
+                    );
+                    $text = "$subj\n\n$msg\n\nTeam Zenvix";
+                } else {
+                    $subject = 'Zenvix SMTP test e-mail';
+                    $html = branded_email('SMTP is working 🎉', 'This test was sent from your Zenvix admin panel.',
+                        '<p style="margin:0;font-size:14px;color:#C7D2FE;">Your mail server is configured properly. Passwords, OTP codes and notifications will be delivered reliably.</p>', 'Sent to ' . e($to) . '.');
+                    $text = "SMTP is working! Test email delivered to $to.";
+                }
+
+                $mailer->send($to, $subject, $html, $text);
+                flash('ok', "Test e-mail ($type) successfully sent to $to!");
                 redirect('index.php?tab=email');
 
-            case 'add_email':
+            case 'add_admin':
+                $new = strtolower(in_text('email', 190));
+                if (!filter_var($new, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Enter a valid e-mail address.');
+                if (find_admin($new)) throw new RuntimeException('That e-mail is already an admin.');
+                $pw = (string)($_POST['password'] ?? '');
+                if ($problem = password_problem($pw, (string)($_POST['password_confirm'] ?? ''))) throw new RuntimeException($problem);
+                db()->prepare('INSERT INTO zx_admins(email, name, password_hash, created_at) VALUES(?, ?, ?, ?)')
+                    ->execute([$new, in_text('name', 80), password_hash($pw, PASSWORD_DEFAULT), time()]);
+                audit("Added admin $new", $admin['email']);
+                flash('ok', "$new can now sign in with the password you set.");
+                redirect('index.php?tab=security');
+
             case 'change_email':
                 $new = strtolower(in_text('email', 190));
+                if (!password_verify((string)($_POST['current_password'] ?? ''), (string)$admin['password_hash'])) {
+                    throw new RuntimeException('Your current password is not correct.');
+                }
+                if (!filter_var($new, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Enter a valid e-mail address.');
                 if (find_admin($new)) throw new RuntimeException('That e-mail is already an admin.');
-                $err = issue_otp($new, $action, mustBeAdmin: false);
-                if ($err) throw new RuntimeException($err);
-                $_SESSION['pending'] = ['email' => $new, 'purpose' => $action];
-                redirect('verify.php');
+                db()->prepare('UPDATE zx_admins SET email = ? WHERE id = ?')->execute([$new, $admin['id']]);
+                audit("Changed sign-in e-mail from {$admin['email']} to $new", $new);
+                flash('ok', "Your sign-in e-mail is now $new.");
+                redirect('index.php?tab=profile');
+
+            case 'change_password':
+                if (!password_verify((string)($_POST['current_password'] ?? ''), (string)$admin['password_hash'])) {
+                    hit('login_fail_acct:' . $admin['email']);
+                    throw new RuntimeException('Your current password is not correct.');
+                }
+                $pw = (string)($_POST['password'] ?? '');
+                if ($problem = password_problem($pw, (string)($_POST['password_confirm'] ?? ''))) throw new RuntimeException($problem);
+                set_password((int)$admin['id'], $pw);
+                set_setting('security.session_gen', (int)setting('security.session_gen', 1) + 1); // sign out other sessions
+                $_SESSION['admin']['gen'] = (int)setting('security.session_gen');
+                $_SESSION['weak_password'] = false;
+                audit('Changed password', $admin['email']);
+                flash('ok', 'Password changed. Other sessions were signed out.');
+                redirect('index.php?tab=profile');
 
             case 'remove_email':
                 $id = (int)($_POST['id'] ?? 0);
                 if ($id === (int)$admin['id']) throw new RuntimeException('You can\'t remove yourself. Add another e-mail first, sign in with it, then remove this one.');
-                $st = db()->prepare('SELECT email FROM admins WHERE id = ?');
+                $st = db()->prepare('SELECT email FROM zx_admins WHERE id = ?');
                 $st->execute([$id]);
                 $gone = $st->fetchColumn();
                 if ($gone) {
-                    db()->prepare('DELETE FROM admins WHERE id = ?')->execute([$id]);
+                    db()->prepare('DELETE FROM zx_admins WHERE id = ?')->execute([$id]);
                     set_setting('security.session_gen', (int)setting('security.session_gen', 1) + 1); // sign that admin out
                     $_SESSION['admin']['gen'] = (int)setting('security.session_gen');
                     audit("Removed admin e-mail $gone", $admin['email']);
@@ -230,7 +334,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     delete_upload($avatar);
                     $avatar = $new;
                 }
-                db()->prepare('UPDATE admins SET name = ?, avatar = ? WHERE id = ?')->execute([in_text('name', 80), $avatar, $admin['id']]);
+                db()->prepare('UPDATE zx_admins SET name = ?, avatar = ? WHERE id = ?')->execute([in_text('name', 80), $avatar, $admin['id']]);
                 flash('ok', 'Profile saved.');
                 redirect('index.php?tab=profile');
         }
@@ -317,8 +421,8 @@ $smtp = setting('smtp', []) + ['host' => '', 'port' => 587, 'encryption' => 'tls
 // ───────────────────────── pages ─────────────────────────
 
 if ($tab === 'overview'):
-    $admins = (int)db()->query('SELECT COUNT(*) FROM admins')->fetchColumn();
-    $fails = (int)db()->query("SELECT COUNT(*) FROM audit WHERE event LIKE 'Wrong%' AND ts > " . (time() - 86400))->fetchColumn();
+    $admins = (int)db()->query('SELECT COUNT(*) FROM zx_admins')->fetchColumn();
+    $fails = (int)db()->query("SELECT COUNT(*) FROM zx_audit WHERE event LIKE 'Wrong%' AND ts > " . (time() - 86400))->fetchColumn();
     $cards = [
         ['Website', 'Live', 'globe', 'text-emerald-300', '../'],
         ['Latest version', 'v' . c('download.version'), 'download', 'text-violet-300', 'index.php?tab=content#download'],
@@ -342,7 +446,8 @@ if ($tab === 'overview'):
                 ['SMTP configured', $smtp['host'] !== '', 'email'],
                 ['Site URL set for e-mails', (string)setting('site.base_url', '') !== '', 'email'],
                 ['Donation UPI ID or link added', c('donation.upi_id') !== '' || array_filter(array_column(c('donation.methods', []), 'url')), 'donation'],
-                ['More than one admin e-mail (backup access)', $admins > 1, 'security'],
+                ['Default / common password changed', empty($_SESSION['weak_password']), 'profile'],
+                ['A second admin account (backup access)', $admins > 1, 'security'],
                 ['Site served over HTTPS', is_https(), 'security'],
             ];
             foreach ($checks as [$label, $ok, $go]): ?>
@@ -355,7 +460,7 @@ if ($tab === 'overview'):
         <section class="zx-card p-6">
             <h2 class="font-display text-lg font-semibold text-white mb-1">Security</h2>
             <p class="text-sm text-slate-400 mb-4">Failed sign-in codes in the last 24 hours: <strong class="<?= $fails ? 'text-amber-300' : 'text-emerald-300' ?>"><?= $fails ?></strong></p>
-            <?php foreach (db()->query('SELECT * FROM audit ORDER BY id DESC LIMIT 6') as $row): ?>
+            <?php foreach (db()->query('SELECT * FROM zx_audit ORDER BY id DESC LIMIT 6') as $row): ?>
                 <div class="flex justify-between gap-4 py-2 border-b border-ink-700/60 last:border-0 text-xs">
                     <span class="text-slate-300 truncate"><?= e($row['event']) ?></span>
                     <span class="text-slate-500 shrink-0"><?= e(date('d M H:i', (int)$row['ts'])) ?></span>
@@ -374,11 +479,26 @@ if ($tab === 'overview'):
     </div>
 
     <?php $d = c('download'); card_open('Download', 'Shown on every download button and the version label.', 'download'); ?>
-    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="content"><input type="hidden" name="section" value="download">
+    <form method="post" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="content"><input type="hidden" name="section" value="download">
         <div class="grid sm:grid-cols-6 gap-4">
-            <div class="sm:col-span-4"><?php field('url', 'Installer link', $d['url'], 'url', 'The newest GitHub Release is used automatically when available.'); ?></div>
+            <div class="sm:col-span-4">
+                <?php field('url', 'Installer link or path', $d['url'], 'text', 'Enter external URL (e.g. GitHub raw/release) or upload an .exe below.'); ?>
+            </div>
             <div><?php field('version', 'Version', $d['version']); ?></div>
             <div><?php field('size', 'Size', $d['size']); ?></div>
+
+            <div class="sm:col-span-6 rounded-xl border border-dashed border-violet-500/40 bg-violet-500/5 p-4">
+                <label class="zx-label font-semibold text-violet-200">Upload .exe Installer directly (Recommended if GitHub links 404)</label>
+                <input class="zx-input !p-2" type="file" name="installer_file" accept=".exe">
+                <p class="text-xs text-slate-400 mt-1">Uploads directly to your server (assets/uploads/). Maximum 250 MB. Automatically updates installer link and file size.</p>
+                <?php if (!empty($d['url'])): ?>
+                    <div class="mt-2 text-xs flex items-center gap-2 text-emerald-300">
+                        <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                        <span>Active file/URL: <a href="../<?= ltrim($d['url'], '/') ?>" target="_blank" class="underline font-mono"><?= e($d['url']) ?></a></span>
+                    </div>
+                <?php endif; ?>
+            </div>
+
             <div class="sm:col-span-2"><?php field('nav_label', 'Header button', $d['nav_label']); ?></div>
             <div class="sm:col-span-2"><?php field('hero_label', 'Hero button', $d['hero_label']); ?></div>
             <div class="sm:col-span-2"><?php field('cta_label', 'Bottom button', $d['cta_label']); ?></div>
@@ -448,7 +568,7 @@ if ($tab === 'overview'):
     <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="content"><input type="hidden" name="section" value="footer">
         <div class="grid sm:grid-cols-3 gap-4">
             <div class="sm:col-span-3"><?php field('description', 'Footer description', $ft['description'], 'textarea'); ?></div>
-            <div class="sm:col-span-3"><?php field('copyright', 'Copyright line', $ft['copyright']); ?></div>
+            <div class="sm:col-span-3"><?php field('copyright', 'Copyright line', $ft['copyright'], 'text', 'The version badge (V: v' . e(c('download.version')) . ') is added after this line automatically and follows the Download version above / the newest release.'); ?></div>
             <?php field('github_url', 'GitHub repository', $ft['github_url'], 'url'); field('releases_url', 'Releases page', $ft['releases_url'], 'url'); field('issues_url', 'Issue tracker', $ft['issues_url'], 'url'); ?>
         </div>
         <?php save_bar('Save', 'footer'); ?>
@@ -494,7 +614,7 @@ if ($tab === 'overview'):
         </section>
         <?php card_open('International & cards', 'Links to payment pages. Leave a link empty to hide that method.'); ?>
             <?php rows_editor('method-rows', 'methods', $d['methods'], ['name' => ['Name (e.g. PayPal)', 3, 'short'], 'url' => ['https:// payment link', 5, 'url'], 'text' => ['Short note', 3, 'short']]); ?>
-            <div class="mt-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs leading-relaxed text-amber-100/90">
+            <div class="mt-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs leading-relaxed text-amber-800 dark:text-amber-100/90">
                 <p class="font-semibold text-amber-200 mb-1">Legal options for receiving money from India and abroad</p>
                 <ul class="list-disc pl-4 space-y-1">
                     <li><strong>UPI</strong> (India only) – personal or merchant VPA.</li>
@@ -509,6 +629,28 @@ if ($tab === 'overview'):
         <div class="flex gap-3"><button class="zx-btn zx-btn-primary"><i data-lucide="save" class="w-4 h-4"></i>Save donation settings</button>
             <a href="../#support" target="_blank" class="zx-btn zx-btn-ghost"><i data-lucide="eye" class="w-4 h-4"></i>Preview</a></div>
     </form>
+
+<?php elseif ($tab === 'legal'): ?>
+    <?php card_open('Terms of Service', 'Shown in the Terms of Service modal on the website.', 'terms'); ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="legal"><input type="hidden" name="doc" value="terms">
+        <label class="zx-label">HTML Content</label>
+        <textarea class="zx-input font-mono text-xs min-h-[220px]" name="content"><?= e(legal_doc('terms')) ?></textarea>
+        <?php save_bar('Save Terms of Service'); ?>
+    </form></section>
+
+    <?php card_open('Privacy Policy', 'Shown in the Privacy Policy modal on the website.', 'privacy'); ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="legal"><input type="hidden" name="doc" value="privacy">
+        <label class="zx-label">HTML Content</label>
+        <textarea class="zx-input font-mono text-xs min-h-[220px]" name="content"><?= e(legal_doc('privacy')) ?></textarea>
+        <?php save_bar('Save Privacy Policy'); ?>
+    </form></section>
+
+    <?php card_open('User Agreement', 'Shown in the User Agreement modal on the website.', 'agreement'); ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="legal"><input type="hidden" name="doc" value="agreement">
+        <label class="zx-label">HTML Content</label>
+        <textarea class="zx-input font-mono text-xs min-h-[220px]" name="content"><?= e(legal_doc('agreement')) ?></textarea>
+        <?php save_bar('Save User Agreement'); ?>
+    </form></section>
 
 <?php elseif ($tab === 'email'): ?>
     <?php card_open('SMTP server', 'Sign-in codes and test e-mails are sent through this server. The password is stored encrypted.'); ?>
@@ -529,14 +671,41 @@ if ($tab === 'overview'):
         </div>
         <?php save_bar('Save settings'); ?>
     </form></section>
-    <?php card_open('Test', 'Sends a branded test e-mail to ' . e($admin['email']) . '.'); ?>
-    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="test_email">
-        <button class="zx-btn zx-btn-ghost"><i data-lucide="send" class="w-4 h-4"></i>Send test e-mail</button>
-    </form></section>
+    <?php card_open('Send test e-mail', 'Choose recipient e-mail address and email template to test your configuration.'); ?>
+    <form method="post" class="space-y-4"><?= csrf_field() ?><input type="hidden" name="action" value="test_email">
+        <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+                <label class="zx-label" for="test_to">Send to E-mail</label>
+                <input class="zx-input" id="test_to" name="test_to" type="email" required value="<?= e($admin['email']) ?>" placeholder="name@example.com">
+            </div>
+            <div>
+                <label class="zx-label" for="test_type">Email Template</label>
+                <select class="zx-input" id="test_type" name="test_type">
+                    <option value="smtp">Standard SMTP Verification Test</option>
+                    <option value="donation_thanks">Thank You / Donation Receipt Mail</option>
+                    <option value="otp">Security OTP Code Verification Mail</option>
+                    <option value="custom">Custom / Normal Admin Message</option>
+                </select>
+            </div>
+            <div class="sm:col-span-2 hidden" id="custom-fields">
+                <label class="zx-label">Subject</label>
+                <input class="zx-input mb-3" name="custom_subject" placeholder="Enter email subject...">
+                <label class="zx-label">Message</label>
+                <textarea class="zx-input min-h-[80px]" name="custom_message" placeholder="Type your custom email message..."></textarea>
+            </div>
+        </div>
+        <button class="zx-btn zx-btn-primary"><i data-lucide="send" class="w-4 h-4"></i>Send test e-mail</button>
+    </form>
+    <script nonce="<?= e(nonce()) ?>">
+        document.getElementById('test_type')?.addEventListener('change', function() {
+            document.getElementById('custom-fields')?.classList.toggle('hidden', this.value !== 'custom');
+        });
+    </script>
+    </section>
 
 <?php elseif ($tab === 'security'):
-    $list = db()->query('SELECT * FROM admins ORDER BY id')->fetchAll(); ?>
-    <?php card_open('Verification e-mails', 'These addresses can sign in. A code is sent to the new address before it is added.'); ?>
+    $list = db()->query('SELECT * FROM zx_admins ORDER BY id')->fetchAll(); ?>
+    <?php card_open('Admins', 'These accounts can sign in to this panel.'); ?>
         <div class="divide-y divide-ink-700/70 mb-5">
             <?php foreach ($list as $a): ?>
                 <div class="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -551,22 +720,26 @@ if ($tab === 'overview'):
                 </div>
             <?php endforeach; ?>
         </div>
-        <form method="post" class="flex flex-col sm:flex-row gap-3"><?= csrf_field() ?><input type="hidden" name="action" value="add_email">
-            <input class="zx-input sm:max-w-sm" type="email" name="email" required placeholder="another-admin@example.com">
-            <button class="zx-btn zx-btn-primary"><i data-lucide="user-plus" class="w-4 h-4"></i>Add &amp; verify</button>
+        <form method="post" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"><?= csrf_field() ?><input type="hidden" name="action" value="add_admin">
+            <div><label class="zx-label">Name</label><input class="zx-input" name="name" maxlength="80"></div>
+            <div><label class="zx-label">E-mail</label><input class="zx-input" type="email" name="email" required placeholder="another-admin@example.com"></div>
+            <div><label class="zx-label">Password</label><input class="zx-input" type="password" name="password" required minlength="<?= PASSWORD_MIN ?>" autocomplete="new-password"></div>
+            <div><label class="zx-label">Repeat password</label><input class="zx-input" type="password" name="password_confirm" required autocomplete="new-password"></div>
+            <button class="zx-btn zx-btn-primary"><i data-lucide="user-plus" class="w-4 h-4"></i>Add admin</button>
         </form>
     </section>
     <?php card_open('Sign-in protection'); ?>
     <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="security">
         <div class="grid sm:grid-cols-2 gap-5">
-            <?php field('otp_minutes', 'Code expiry (minutes)', otp_minutes(), 'number', '3–30 minutes.', ['min' => 3, 'max' => 30]); ?>
+            <?php field('otp_minutes', 'Password-reset code expiry (minutes)', otp_minutes(), 'number', '3–30 minutes. Reset codes are e-mailed through your SMTP settings.', ['min' => 3, 'max' => 30]); ?>
             <div><label class="zx-label">Behind Cloudflare or a proxy?</label>
                 <label class="flex items-center gap-2 text-sm text-slate-300 mt-2"><input type="checkbox" name="trust_proxy" value="1" class="accent-violet-500" <?= setting('security.trust_proxy', false) ? 'checked' : '' ?>> Use the visitor IP from proxy headers</label>
                 <p class="mt-1 text-xs text-slate-500">Only enable if your site is really behind one, otherwise IP limits can be bypassed.</p></div>
         </div>
         <ul class="mt-5 text-xs text-slate-400 space-y-1 list-disc pl-4">
-            <li>Codes: 6 digits, single use, <?= OTP_MAX_ATTEMPTS ?> wrong tries, resend after <?= OTP_RESEND_SECONDS ?> s, max <?= OTP_MAX_PER_EMAIL_HOUR ?>/hour per e-mail and <?= OTP_MAX_PER_IP_HOUR ?>/hour per IP.</li>
-            <li>An IP is blocked for an hour after <?= FAILS_MAX_PER_IP_HOUR ?> wrong codes. Sessions end after 30 min idle or 8 h.</li>
+            <li>Sign-in: an account is locked for 15 minutes after <?= LOGIN_FAILS_PER_ACCOUNT ?> wrong passwords, an IP after <?= LOGIN_FAILS_PER_IP ?>.</li>
+            <li>Password reset codes: 6 digits, single use, <?= OTP_MAX_ATTEMPTS ?> wrong tries, resend after <?= OTP_RESEND_SECONDS ?> s.</li>
+            <li>Passwords are stored as secure hashes only. Sessions end after 30 min idle or 8 h.</li>
         </ul>
         <?php save_bar(); ?>
     </form></section>
@@ -578,7 +751,7 @@ if ($tab === 'overview'):
         <div class="overflow-x-auto"><table class="w-full text-xs">
             <thead><tr class="text-left text-slate-500"><th class="py-2 pr-4 font-semibold">Time</th><th class="py-2 pr-4 font-semibold">Event</th><th class="py-2 pr-4 font-semibold">E-mail</th><th class="py-2 font-semibold">IP</th></tr></thead>
             <tbody class="divide-y divide-ink-700/60">
-            <?php foreach (db()->query('SELECT * FROM audit ORDER BY id DESC LIMIT 50') as $row): ?>
+            <?php foreach (db()->query('SELECT * FROM zx_audit ORDER BY id DESC LIMIT 50') as $row): ?>
                 <tr><td class="py-2 pr-4 text-slate-400 whitespace-nowrap"><?= e(date('d M H:i:s', (int)$row['ts'])) ?></td>
                     <td class="py-2 pr-4 text-slate-200"><?= e($row['event']) ?></td>
                     <td class="py-2 pr-4 text-slate-400"><?= e($row['email']) ?></td>
@@ -599,10 +772,18 @@ if ($tab === 'overview'):
             <?php save_bar('Save profile'); ?>
         </section>
     </form>
-    <?php card_open('Change sign-in e-mail', 'A code is sent to the new address. Your current address keeps working until the new one is verified.'); ?>
-    <form method="post" class="flex flex-col sm:flex-row gap-3"><?= csrf_field() ?><input type="hidden" name="action" value="change_email">
-        <input class="zx-input sm:max-w-sm" type="email" name="email" required placeholder="new@example.com">
-        <button class="zx-btn zx-btn-primary"><i data-lucide="mail-check" class="w-4 h-4"></i>Send code</button>
+    <?php card_open('Change password', 'At least ' . PASSWORD_MIN . ' characters. Other signed-in browsers are signed out.', 'password'); ?>
+    <form method="post" class="grid sm:grid-cols-3 gap-4 items-end"><?= csrf_field() ?><input type="hidden" name="action" value="change_password">
+        <div><label class="zx-label">Current password</label><input class="zx-input" type="password" name="current_password" required autocomplete="current-password"></div>
+        <div><label class="zx-label">New password</label><input class="zx-input" type="password" name="password" required minlength="<?= PASSWORD_MIN ?>" autocomplete="new-password"></div>
+        <div><label class="zx-label">Repeat new password</label><input class="zx-input" type="password" name="password_confirm" required autocomplete="new-password"></div>
+        <div class="sm:col-span-3"><button class="zx-btn zx-btn-primary"><i data-lucide="key-round" class="w-4 h-4"></i>Change password</button></div>
+    </form></section>
+    <?php card_open('Change sign-in e-mail'); ?>
+    <form method="post" class="grid sm:grid-cols-3 gap-4 items-end"><?= csrf_field() ?><input type="hidden" name="action" value="change_email">
+        <div><label class="zx-label">New e-mail</label><input class="zx-input" type="email" name="email" required placeholder="new@example.com"></div>
+        <div><label class="zx-label">Current password</label><input class="zx-input" type="password" name="current_password" required autocomplete="current-password"></div>
+        <div><button class="zx-btn zx-btn-primary"><i data-lucide="mail-check" class="w-4 h-4"></i>Change e-mail</button></div>
     </form></section>
 <?php endif;
 

@@ -337,8 +337,10 @@ async function updateDownloadCounter() {
         if (counterElement) counterElement.innerText = (HISTORIC_DOWNLOADS + stats.total).toLocaleString();
 
         // Point every download button at the release asset so each download is counted by GitHub –
-        // but only when that release is not older than the version this page offers.
-        if (stats.latestInstaller && compareVersions(stats.latestInstaller.tag, SITE_VERSION) >= 0) {
+        // but only when that release is not older than the version this page offers and not a local upload.
+        const currentHref = document.querySelector('a[download]')?.getAttribute('href') || '';
+        const isLocalUpload = currentHref.startsWith('assets/uploads/');
+        if (!isLocalUpload && stats.latestInstaller && compareVersions(stats.latestInstaller.tag, SITE_VERSION) >= 0) {
             const tag = 'v' + String(stats.latestInstaller.tag).replace(/^v/i, '');
             document.querySelectorAll('.zx-version').forEach(el => el.textContent = tag);
             document.querySelectorAll('a[download][href*="Zenvix-Setup"]').forEach(a => {
@@ -403,3 +405,60 @@ legalModal.addEventListener('click', (e) => {
         legalModal.classList.remove('show');
     }
 });
+
+// 8. Theme Switcher System (Light Default)
+(function initThemeToggle() {
+    const btn = document.getElementById('theme-toggle-btn');
+    const dropdown = document.getElementById('theme-dropdown');
+    if (!btn || !dropdown) return;
+
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dropdown.classList.toggle('show');
+    });
+
+    document.addEventListener('click', () => {
+        dropdown.classList.remove('show');
+    });
+
+    dropdown.querySelectorAll('.theme-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+            const mode = opt.dataset.theme;
+            localStorage.setItem('zenvix_theme', mode);
+            const active = (mode === 'system')
+                ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                : mode;
+            document.documentElement.setAttribute('data-theme', active);
+            document.documentElement.setAttribute('data-theme-mode', mode);
+            dropdown.classList.remove('show');
+            if (window.lucide) lucide.createIcons();
+        });
+    });
+
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+        const mode = localStorage.getItem('zenvix_theme') || 'light';
+        if (mode === 'system') {
+            document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
+        }
+    });
+})();
+
+// Clean hash jumps from anchor clicks to avoid raw # in address bar
+document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+    anchor.addEventListener('click', function(e) {
+        const targetId = this.getAttribute('href').slice(1);
+        if (!targetId) {
+            e.preventDefault();
+            return;
+        }
+        const targetEl = document.getElementById(targetId);
+        if (targetEl) {
+            e.preventDefault();
+            targetEl.scrollIntoView({ behavior: 'smooth' });
+            if (history.pushState) {
+                history.pushState(null, '', window.location.pathname);
+            }
+        }
+    });
+});
+
