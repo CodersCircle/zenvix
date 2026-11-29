@@ -51,9 +51,9 @@ namespace Zenvix.Modules.Deployment
         public Task<bool> DeployAsync(DeploymentProfile profile, IProgress<string> log, CancellationToken ct = default)
             => Task.Run(() =>
             {
-                if (!Directory.Exists(profile.LocalPath))
+                if (!Directory.Exists(profile.UploadPath))
                 {
-                    log.Report($"✖ Local folder not found: {profile.LocalPath}");
+                    log.Report($"✖ Local folder not found: {profile.UploadPath}");
                     return false;
                 }
 
@@ -70,7 +70,7 @@ namespace Zenvix.Modules.Deployment
                     EnsureRemoteDir(sftp, remoteRoot);
 
                     int uploaded = 0, skipped = 0;
-                    UploadDirectory(sftp, profile.LocalPath, remoteRoot, "", excludes, log, ref uploaded, ref skipped, ct);
+                    UploadDirectory(sftp, profile.UploadPath, remoteRoot, "", excludes, log, ref uploaded, ref skipped, ct);
                     sftp.Disconnect();
                     log.Report($"✔ Upload finished: {uploaded} file(s) uploaded, {skipped} unchanged.");
 

@@ -424,7 +424,7 @@ if ($tab === 'overview'):
     $admins = (int)db()->query('SELECT COUNT(*) FROM zx_admins')->fetchColumn();
     $fails = (int)db()->query("SELECT COUNT(*) FROM zx_audit WHERE event LIKE 'Wrong%' AND ts > " . (time() - 86400))->fetchColumn();
     $cards = [
-        ['Website', 'Live', 'globe', 'text-emerald-300', '../'],
+        ['Website', 'Live', 'globe', 'text-emerald-300', admin_is_separate() ? site_url() . '/' : '../'],
         ['Latest version', 'v' . c('download.version'), 'download', 'text-violet-300', 'index.php?tab=content#download'],
         ['Admin e-mails', (string)$admins, 'users', 'text-cyan-300', 'index.php?tab=security'],
         ['Donations', !c('donation.enabled') ? 'Hidden' : ((c('donation.upi_id') !== '' || c('donation.upi_qr') !== '' || array_filter(array_column(c('donation.methods', []), 'url'))) ? 'Shown' : 'Needs a UPI ID or link'), 'heart-handshake', 'text-pink-300', 'index.php?tab=donation'],
@@ -494,7 +494,7 @@ if ($tab === 'overview'):
                 <?php if (!empty($d['url'])): ?>
                     <div class="mt-2 text-xs flex items-center gap-2 text-emerald-300">
                         <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
-                        <span>Active file/URL: <a href="../<?= ltrim($d['url'], '/') ?>" target="_blank" class="underline font-mono"><?= e($d['url']) ?></a></span>
+                        <span>Active file/URL: <a href="<?= e(admin_asset((string)$d['url'])) ?>" target="_blank" class="underline font-mono"><?= e($d['url']) ?></a></span>
                     </div>
                 <?php endif; ?>
             </div>
@@ -627,7 +627,7 @@ if ($tab === 'overview'):
         </section>
         <?php card_open('Disclaimer'); field('disclaimer', 'Shown under the donation options', $d['disclaimer'], 'textarea'); ?></section>
         <div class="flex gap-3"><button class="zx-btn zx-btn-primary"><i data-lucide="save" class="w-4 h-4"></i>Save donation settings</button>
-            <a href="../#support" target="_blank" class="zx-btn zx-btn-ghost"><i data-lucide="eye" class="w-4 h-4"></i>Preview</a></div>
+            <a href="<?= e((admin_is_separate() ? site_url() . '/' : '../') . '#support') ?>" target="_blank" class="zx-btn zx-btn-ghost"><i data-lucide="eye" class="w-4 h-4"></i>Preview</a></div>
     </form>
 
 <?php elseif ($tab === 'legal'): ?>

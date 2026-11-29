@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Zenvix.Core.Services;
 using Zenvix.Modules.ApiTesting;
 
 namespace Zenvix.ViewModels
@@ -51,11 +52,16 @@ namespace Zenvix.ViewModels
     public partial class ApiTestingViewModel : ObservableObject
     {
         private readonly IApiTestingService _api;
+        private readonly IClipboardService _clipboard;
+        private readonly IDialogService _dialogs;
         private CancellationTokenSource? _cts;
         private Guid? _editingId;
+        private bool _syncing;                 // true while the URL box and the Params table update each other
+        private ApiResponse? _last;
 
         public string[] Methods { get; } = { "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" };
         public BodyKind[] BodyKinds { get; } = Enum.GetValues<BodyKind>();
+        public int[] Timeouts { get; } = { 0, 5, 10, 30, 60, 120, 300 };
         public AuthKind[] AuthKinds { get; } = Enum.GetValues<AuthKind>();
 
         public ObservableCollection<ApiCollectionItem> Collections { get; } = new();
@@ -71,8 +77,11 @@ namespace Zenvix.ViewModels
         [ObservableProperty] private string _requestName = "New request";
         [ObservableProperty] private string _method = "GET";
         [ObservableProperty] private string _url = "{{baseUrl}}/";
+        [ObservableProperty] private bool _followRedirects = true;
+        [ObservableProperty] private int _timeoutSeconds = 60;
+        [ObservableProperty] private bool _verifySsl = true;
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(ShowRawBody), nameof(ShowFormBody))]
+        [NotifyPropertyChangedFor(nameof(ShowRawBody), nameof(ShowFormBody), nameof(IsJsonBody))]
         private BodyKind _bodyKind = BodyKind.None;
         [ObservableProperty] private string _body = "";
         [ObservableProperty]
@@ -88,7 +97,8 @@ namespace Zenvix.ViewModels
         [ObservableProperty] private ApiEnvironment? _selectedEnvironment;
         [ObservableProperty] private bool _isEnvironmentEditorOpen;
 
-        public bool ShowRawBody => BodyKind is BodyKind.Json or BodyKind.Text;
+        public bool ShowRawBody => BodyKind is BodyKind.Json or BodyKind.Text or BodyKind.Xml or BodyKind.Html or BodyKind.JavaScript;
+        public bool IsJsonBody => BodyKind == BodyKind.Json;
         public bool ShowFormBody => BodyKind is BodyKind.FormData or BodyKind.UrlEncoded;
         public bool IsBearer => Auth == AuthKind.Bearer;
         public bool IsApiKey => Auth == AuthKind.ApiKey;
@@ -102,12 +112,21 @@ namespace Zenvix.ViewModels
         [ObservableProperty] private string _timeText = "";
         [ObservableProperty] private string _sizeText = "";
         [ObservableProperty] private string _responseBody = "";
+        [ObservableProperty] private string _rawResponseBody = "";
+        [ObservableProperty] private string _sentRequest = "";
         [ObservableProperty] private string _resolvedUrl = "";
+        [ObservableProperty] private string _notice = "";
+        [ObservableProperty] private bool _hasBinary;
+        [ObservableProperty] private bool _hasCookies;
         public ObservableCollection<KeyValuePair<string, string>> ResponseHeaders { get; } = new();
+        public ObservableCollection<string> ResponseCookies { get; } = new();
 
-        public ApiTestingViewModel(IApiTestingService api)
+        public ApiTestingViewModel(IApiTestingService api, IClipboardService clipboard, IDialogService dialogs)
         {
             _api = api;
+            _clipboard = clipboard;
+            _dialogs = dialogs;
+            QueryRows.CollectionChanged += OnQueryRowsChanged;
             foreach (var c in api.Workspace.Collections) Collections.Add(new ApiCollectionItem(c));
             foreach (var h in api.Workspace.History) History.Add(new ApiHistoryItem(h));
             foreach (var e in api.Workspace.Environments) Environments.Add(e);
@@ -133,13 +152,82 @@ namespace Zenvix.ViewModels
             BodyKind = r.BodyKind; Body = r.Body;
             Auth = r.Auth; Token = r.Token; ApiKeyName = r.ApiKeyName; ApiKeyValue = r.ApiKeyValue; ApiKeyInQuery = r.ApiKeyInQuery;
             BasicUser = r.BasicUser; BasicPassword = r.BasicPassword;
-            Fill(QueryRows, r.Query); Fill(HeaderRows, r.Headers); Fill(FormRows, r.Form);
+            FollowRedirects = r.FollowRedirects; TimeoutSeconds = r.TimeoutSeconds; VerifySsl = r.VerifySsl;
+            _syncing = true;
+            try { Fill(QueryRows, r.Query); } finally { _syncing = false; }
+            Fill(HeaderRows, r.Headers); Fill(FormRows, r.Form);
+            SyncRowsFromUrl();
         }
 
-        private static void Fill(ObservableCollection<KvRow> rows, IEnumerable<KeyValue> items)
+        private void Fill(ObservableCollection<KvRow> rows, IEnumerable<KeyValue> items)
         {
             rows.Clear();
-            foreach (var i in items) rows.Add(new KvRow(i));
+            foreach (var i in items)
+            {
+                rows.Add(new KvRow(i)); // query rows get their change handler in OnQueryRowsChanged
+            }
+        }
+
+        // ── Params tab <-> URL box (like Postman: edit either, the other follows) ──
+
+        partial void OnUrlChanged(string value)
+        {
+            if (_syncing) return;
+            // A pasted cURL command fills the whole request.
+            if (value.TrimStart().StartsWith("curl ", StringComparison.OrdinalIgnoreCase)
+                && CurlConverter.FromCurl(value) is { } imported)
+            {
+                _syncing = true;
+                try { _editingId = null; Load(imported); Notice = "Imported from cURL."; }
+                finally { _syncing = false; }
+                return;
+            }
+            SyncRowsFromUrl();
+        }
+
+        /// <summary>The URL's query string becomes the enabled rows (disabled rows are kept at the end).</summary>
+        private void SyncRowsFromUrl()
+        {
+            if (_syncing) return;
+            _syncing = true;
+            try
+            {
+                var (_, fromUrl) = ApiUrl.Split(Url ?? "");
+                var disabled = QueryRows.Where(r => !r.Enabled).ToList();
+                var enabled = QueryRows.Where(r => r.Enabled).ToList();
+                // update in place where possible so the grid keeps focus while typing
+                for (var i = 0; i < fromUrl.Count; i++)
+                {
+                    if (i < enabled.Count) { enabled[i].Key = fromUrl[i].Key; enabled[i].Value = fromUrl[i].Value; }
+                    else QueryRows.Insert(i, NewQueryRow(fromUrl[i]));
+                }
+                for (var i = enabled.Count - 1; i >= fromUrl.Count; i--) QueryRows.Remove(enabled[i]);
+                _ = disabled;
+            }
+            finally { _syncing = false; }
+        }
+
+        private static KvRow NewQueryRow(KeyValue kv) => new(kv);
+
+        private void OnQueryRowsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.NewItems != null)
+                foreach (KvRow row in e.NewItems) { row.PropertyChanged -= RowChanged; row.PropertyChanged += RowChanged; }
+            SyncUrlFromRows();
+        }
+
+        private void RowChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e) => SyncUrlFromRows();
+
+        private void SyncUrlFromRows()
+        {
+            if (_syncing) return;
+            _syncing = true;
+            try
+            {
+                var (baseUrl, _) = ApiUrl.Split(Url ?? "");
+                Url = ApiUrl.Join(baseUrl, QueryRows.Select(r => r.ToModel()));
+            }
+            finally { _syncing = false; }
         }
 
         private static List<KeyValue> Rows(IEnumerable<KvRow> rows) =>
@@ -154,6 +242,7 @@ namespace Zenvix.ViewModels
             BodyKind = BodyKind, Body = Body ?? "",
             Auth = Auth, Token = Token ?? "", ApiKeyName = ApiKeyName ?? "", ApiKeyValue = ApiKeyValue ?? "", ApiKeyInQuery = ApiKeyInQuery,
             BasicUser = BasicUser ?? "", BasicPassword = BasicPassword ?? "",
+            FollowRedirects = FollowRedirects, TimeoutSeconds = TimeoutSeconds, VerifySsl = VerifySsl,
         };
 
         [RelayCommand]
@@ -167,14 +256,26 @@ namespace Zenvix.ViewModels
             try
             {
                 var res = await _api.SendAsync(req, SelectedEnvironment, _cts.Token);
+                _last = res;
                 HasResponse = true;
                 IsSuccess = res.Error == null && res.Status is >= 200 and < 400;
                 StatusText = res.Error != null ? "Error" : $"{res.Status} {res.Reason}";
                 TimeText = $"{res.Milliseconds} ms";
-                SizeText = res.SizeBytes < 1024 ? $"{res.SizeBytes} B" : $"{res.SizeBytes / 1024.0:0.0} KB";
-                ResponseBody = res.Error ?? res.Body;
+                SizeText = res.SizeBytes < 1024 ? $"{res.SizeBytes} B" : res.SizeBytes < 1048576 ? $"{res.SizeBytes / 1024.0:0.0} KB" : $"{res.SizeBytes / 1048576.0:0.0} MB";
+                HasBinary = res.IsBinary;
+                // very large text makes a TextBox crawl: show the first 2 MB, Copy / Save still use everything
+                var shown = res.Error ?? res.Body;
+                if (shown.Length > 2_000_000) shown = shown[..2_000_000] + "\n\n… (output cut at 2 MB – use Save to get the whole response)";
+                ResponseBody = shown;
+                RawResponseBody = res.RawBody.Length > 2_000_000 ? res.RawBody[..2_000_000] : res.RawBody;
+                SentRequest = res.SentRequest;
                 ResponseHeaders.Clear();
                 foreach (var h in res.Headers) ResponseHeaders.Add(h);
+                ResponseCookies.Clear();
+                foreach (var c in res.Cookies) ResponseCookies.Add(c);
+                HasCookies = res.Cookies.Count > 0;
+                var unresolved = System.Text.RegularExpressions.Regex.Matches(ResolvedUrl, @"\{\{[^}]+\}\}").Select(m => m.Value).Distinct().ToList();
+                Notice = unresolved.Count > 0 ? $"Variable not set in the environment: {string.Join(", ", unresolved)}" : "";
 
                 var entry = new ApiHistoryEntry { Request = req.Clone(), Status = res.Status, Milliseconds = res.Milliseconds };
                 _api.Workspace.History.Insert(0, entry);
@@ -184,6 +285,53 @@ namespace Zenvix.ViewModels
             }
             catch (OperationCanceledException) { StatusText = "Cancelled"; IsSuccess = false; HasResponse = true; ResponseBody = ""; }
             finally { IsSending = false; }
+        }
+
+        [RelayCommand]
+        private void CopyResponse()
+        {
+            if (_last == null) return;
+            _clipboard.SetText(_last.IsBinary ? "" : _last.Body);
+            Notice = "Response copied.";
+        }
+
+        [RelayCommand]
+        private void SaveResponse()
+        {
+            if (_last == null || _last.Bytes.Length == 0) return;
+            var ext = _last.ContentType switch
+            {
+                var t when t.Contains("json") => ".json", var t when t.Contains("xml") => ".xml", var t when t.Contains("html") => ".html",
+                "image/png" => ".png", "image/jpeg" => ".jpg", "application/pdf" => ".pdf", "application/zip" => ".zip", "text/plain" => ".txt", _ => ".bin",
+            };
+            var path = _dialogs.SaveFileDialog("Save response", "response" + ext);
+            if (path == null) return;
+            System.IO.File.WriteAllBytes(path, _last.Bytes);
+            Notice = $"Saved to {path}";
+        }
+
+        [RelayCommand]
+        private void CopyCurl()
+        {
+            _clipboard.SetText(CurlConverter.ToCurl(Build(), s => _api.Resolve(s, SelectedEnvironment)));
+            Notice = "cURL command copied. Paste a cURL command into the URL box to import one.";
+        }
+
+        [RelayCommand]
+        private void BeautifyBody()
+        {
+            if (BodyKind != BodyKind.Json || string.IsNullOrWhiteSpace(Body)) return;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(Body);
+                Body = System.Text.Json.JsonSerializer.Serialize(doc.RootElement, new System.Text.Json.JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                });
+                Notice = "";
+            }
+            catch (System.Text.Json.JsonException ex) { Notice = "The body is not valid JSON: " + ex.Message; }
         }
 
         [RelayCommand]

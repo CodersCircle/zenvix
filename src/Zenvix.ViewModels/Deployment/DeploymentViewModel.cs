@@ -36,6 +36,7 @@ namespace Zenvix.ViewModels.Deployment
         private readonly IShareTunnelService _tunnels;
         private readonly IServicesOrchestrator _services;
         private readonly IRuntimeStateManager _state;
+        private readonly IWebsiteOrchestrator _sites;
         private readonly IDialogService _dialogs;
         private readonly IClipboardService _clipboard;
         private readonly IDispatcherService _dispatcher;
@@ -44,7 +45,13 @@ namespace Zenvix.ViewModels.Deployment
         public ObservableCollection<ShareItem> ShareItems { get; } = new();
         public ObservableCollection<DeploymentProfile> Profiles { get; } = new();
         public ObservableCollection<string> ActivityLog { get; } = new();
-        public ObservableCollection<Website> Websites => _state.RunningWebsites;
+        /// <summary>All of the user's projects (the same list as the Websites page).</summary>
+        public ObservableCollection<Website> Websites => _sites.Websites;
+
+        /// <summary>Folders of the selected project that can be uploaded on their own ("" = whole project).</summary>
+        public ObservableCollection<string> SubFolders { get; } = new();
+        public const string WholeProject = "(whole project)";
+        [ObservableProperty] private string? _folderToLeaveOut;
 
         /// <summary>0 = Share Demo, 1 = Deploy to Server</summary>
         [ObservableProperty] private int _selectedTab;
@@ -94,16 +101,17 @@ namespace Zenvix.ViewModels.Deployment
 
         public DeploymentViewModel(
             IDeploymentStore store, ISshDeployService ssh, IGitDeployService git, IShareTunnelService tunnels,
-            IServicesOrchestrator services, IRuntimeStateManager state, IDialogService dialogs,
+            IServicesOrchestrator services, IRuntimeStateManager state, IWebsiteOrchestrator sites, IDialogService dialogs,
             IClipboardService clipboard, IDispatcherService dispatcher)
         {
             _store = store; _ssh = ssh; _git = git; _tunnels = tunnels; _services = services;
-            _state = state; _dialogs = dialogs; _clipboard = clipboard; _dispatcher = dispatcher;
+            _state = state; _sites = sites; _dialogs = dialogs; _clipboard = clipboard; _dispatcher = dispatcher;
 
             foreach (var p in _store.Load()) Profiles.Add(p);
             SelectedProfile = Profiles.FirstOrDefault();
+            RefreshSubFolders();
 
-            _state.RunningWebsites.CollectionChanged += (_, _) => _dispatcher.BeginInvoke(SyncShareItems);
+            _sites.Websites.CollectionChanged += (_, _) => _dispatcher.BeginInvoke(SyncShareItems);
             SyncShareItems();
             _ = Task.Run(async () =>
             {
@@ -114,9 +122,9 @@ namespace Zenvix.ViewModels.Deployment
 
         private void SyncShareItems()
         {
-            foreach (var w in _state.RunningWebsites.Where(w => ShareItems.All(s => s.Website.Id != w.Id)).ToList())
+            foreach (var w in _sites.Websites.Where(w => ShareItems.All(s => s.Website.Id != w.Id)).ToList())
                 ShareItems.Add(new ShareItem(w));
-            foreach (var gone in ShareItems.Where(s => _state.RunningWebsites.All(w => w.Id != s.Website.Id)).ToList())
+            foreach (var gone in ShareItems.Where(s => _sites.Websites.All(w => w.Id != s.Website.Id)).ToList())
             {
                 _tunnels.Stop(gone.Website.Id.ToString());
                 ShareItems.Remove(gone);
@@ -150,7 +158,12 @@ namespace Zenvix.ViewModels.Deployment
             var log = NewLog();
             try
             {
-                // The site must be served locally first.
+                // The site must be served locally first (start it if it is stopped).
+                if (item.Website.Status != WebsiteStatus.Running)
+                {
+                    log.Report($"Starting {item.Name} ...");
+                    if (!await _sites.DeployWebsiteAsync(item.Website)) { log.Report($"✖ {item.Name} could not be started: {item.Website.Notes}"); return; }
+                }
                 var nginx = _services.Instances.FirstOrDefault(i => i.Type == RuntimeServiceType.Nginx);
                 if (nginx == null) { log.Report("✖ Nginx service not found."); return; }
                 if (nginx.Status != ServiceStatus.Running)
@@ -189,7 +202,7 @@ namespace Zenvix.ViewModels.Deployment
         private void AddProfile()
         {
             var p = new DeploymentProfile { Name = $"Deployment {Profiles.Count + 1}" };
-            var site = _state.RunningWebsites.FirstOrDefault();
+            var site = _sites.Websites.FirstOrDefault();
             if (site != null) { p.Name = site.Name; p.LocalPath = site.LocalPath; }
             Profiles.Add(p);
             SelectedProfile = p;
@@ -218,10 +231,73 @@ namespace Zenvix.ViewModels.Deployment
             SelectedProfile = selected;
         }
 
+        partial void OnSelectedProfileChanged(DeploymentProfile? value) => RefreshSubFolders();
+
+        /// <summary>Top-level folders of the project, for "upload only this folder" / "leave out this folder".</summary>
+        private void RefreshSubFolders()
+        {
+            var wanted = new System.Collections.Generic.List<string> { WholeProject };
+            var root = SelectedProfile?.LocalPath;
+            if (!string.IsNullOrWhiteSpace(root) && System.IO.Directory.Exists(root))
+            {
+                try
+                {
+                    var skip = new[] { ".git", "node_modules", "vendor", ".idea", ".vscode", "bin", "obj" };
+                    wanted.AddRange(System.IO.Directory.GetDirectories(root).Select(System.IO.Path.GetFileName)
+                        .Where(n => n != null && !skip.Contains(n, StringComparer.OrdinalIgnoreCase))
+                        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)!);
+                }
+                catch { /* unreadable folder: only "whole project" is offered */ }
+            }
+
+            // Update in place (never Clear): the drop-down keeps "(whole project)" selected instead of going blank.
+            for (var i = SubFolders.Count - 1; i >= 1; i--)
+                if (!wanted.Contains(SubFolders[i])) SubFolders.RemoveAt(i);
+            if (SubFolders.Count == 0) SubFolders.Add(WholeProject);
+            for (var i = 1; i < wanted.Count; i++)
+                if (!SubFolders.Contains(wanted[i])) SubFolders.Insert(Math.Min(i, SubFolders.Count), wanted[i]);
+
+            OnPropertyChanged(nameof(SelectedSubFolder));
+            OnPropertyChanged(nameof(UploadSummary));
+        }
+
+        public string SelectedSubFolder
+        {
+            get => string.IsNullOrWhiteSpace(SelectedProfile?.SubFolder) ? WholeProject : SelectedProfile!.SubFolder;
+            set
+            {
+                if (SelectedProfile == null || value == null) return;
+                SelectedProfile.SubFolder = value == WholeProject ? string.Empty : value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(UploadSummary));
+                _store.Save(Profiles);
+            }
+        }
+
+        /// <summary>What will really be sent, in plain words.</summary>
+        public string UploadSummary =>
+            SelectedProfile == null ? "" :
+            string.IsNullOrWhiteSpace(SelectedProfile.SubFolder)
+                ? $"Uploads everything in {SelectedProfile.LocalPath}"
+                : $"Uploads only {SelectedProfile.UploadPath} (its files go straight into the remote folder)";
+
+        [RelayCommand]
+        private void LeaveOutFolder()
+        {
+            if (SelectedProfile == null || string.IsNullOrWhiteSpace(FolderToLeaveOut) || FolderToLeaveOut == WholeProject) return;
+            var parts = SelectedProfile.Excludes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (!parts.Contains(FolderToLeaveOut, StringComparer.OrdinalIgnoreCase)) parts.Add(FolderToLeaveOut);
+            SelectedProfile.Excludes = string.Join(", ", parts);
+            FolderToLeaveOut = null;
+            _store.Save(Profiles);
+            var p = SelectedProfile; SelectedProfile = null; SelectedProfile = p;
+        }
+
         partial void OnSelectedWebsiteForProfileChanged(Website? value)
         {
             if (value == null || SelectedProfile == null) return;
             SelectedProfile.LocalPath = value.LocalPath;
+            SelectedProfile.SubFolder = string.Empty;
             if (SelectedProfile.Name.StartsWith("Deployment ") || string.IsNullOrWhiteSpace(SelectedProfile.Name))
                 SelectedProfile.Name = value.Name;
             var p = SelectedProfile; SelectedProfile = null; SelectedProfile = p; // refresh bindings
@@ -234,6 +310,7 @@ namespace Zenvix.ViewModels.Deployment
             var path = _dialogs.OpenFolderDialog(SelectedProfile.LocalPath);
             if (path == null) return;
             SelectedProfile.LocalPath = path;
+            SelectedProfile.SubFolder = string.Empty;
             var p = SelectedProfile; SelectedProfile = null; SelectedProfile = p;
         }
 

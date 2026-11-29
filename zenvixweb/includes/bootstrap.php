@@ -106,11 +106,29 @@ function client_ip(): string
     return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 }
 
-/** Public base URL of the site (used in e-mails). Configurable in Email settings. */
+/**
+ * Public address of the WEBSITE, e.g. https://zenvix.in. Set 'site_url' in includes/config.php (best when the
+ * admin panel runs on its own domain) or "Website address" in Admin -> Email & SMTP. Empty = auto-detect
+ * (admin inside the website's /admin folder).
+ */
+function site_url(): string
+{
+    $v = trim((string)config('site_url', ''));
+    if ($v === '') $v = trim((string)setting('site.base_url', ''));
+    return preg_match('#^https?://[^\s]+$#i', $v) ? rtrim($v, '/') : '';
+}
+
+/** True when the admin panel is configured to live on a different address than the website folder. */
+function admin_is_separate(): bool
+{
+    return site_url() !== '';
+}
+
+/** Public base URL of the site (used in e-mails). */
 function base_url(): string
 {
-    $configured = trim((string)setting('site.base_url', ''));
-    if ($configured !== '') return rtrim($configured, '/');
+    $configured = site_url();
+    if ($configured !== '') return $configured;
     $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
     $dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
     if (str_ends_with($dir, '/admin')) $dir = substr($dir, 0, -6);

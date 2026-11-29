@@ -7,6 +7,7 @@ namespace Zenvix.Core.Services
         bool ShowRemoveConfirmation(string websiteName);
         void ShowMessage(string title, string message);
         string? OpenFileDialog(string title, string filter = "All files|*.*");
+        string? SaveFileDialog(string title, string suggestedName, string filter = "All files|*.*");
         bool Confirm(string title, string message);
     }
 }

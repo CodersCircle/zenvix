@@ -39,6 +39,12 @@ namespace Zenvix.UI.Services
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
 
+        public string? SaveFileDialog(string title, string suggestedName, string filter = "All files|*.*")
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { Title = title, FileName = suggestedName, Filter = filter };
+            return dialog.ShowDialog() == true ? dialog.FileName : null;
+        }
+
         public bool Confirm(string title, string message)
             => System.Windows.MessageBox.Show(message, title, System.Windows.MessageBoxButton.YesNo,
                    System.Windows.MessageBoxImage.Question) == System.Windows.MessageBoxResult.Yes;

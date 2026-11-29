@@ -25,7 +25,8 @@ function redirect(string $to): never
 
 function admin_asset(string $path): string
 {
-    return '../' . ltrim($path, '/');
+    if (preg_match('#^https?://#', $path)) return $path;
+    return (admin_is_separate() ? site_url() . '/' : '../') . ltrim($path, '/');
 }
 
 function layout_head(string $title, ?array $admin = null, string $tab = ''): void
@@ -130,7 +131,7 @@ function layout_head(string $title, ?array $admin = null, string $tab = ''): voi
                 </a>
             <?php endforeach; ?>
             <div class="pt-4 mt-4 border-t border-ink-700 space-y-1">
-                <a href="../" target="_blank" rel="noopener" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 hover:text-white hover:bg-ink-800"><i data-lucide="external-link" class="w-4 h-4"></i>View website</a>
+                <a href="<?= e(admin_is_separate() ? site_url() . '/' : '../') ?>" target="_blank" rel="noopener" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 hover:text-white hover:bg-ink-800"><i data-lucide="external-link" class="w-4 h-4"></i>View website</a>
                 <form method="post" action="logout.php"><?= csrf_field() ?>
                     <button class="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 hover:text-red-300 hover:bg-red-500/10"><i data-lucide="log-out" class="w-4 h-4"></i>Sign out</button>
                 </form>

@@ -147,3 +147,17 @@ location ^~ /assets/uploads/ {
 ## 8. Keep secrets out of git
 
 `includes/config.php`, `data/` and `assets/uploads/` are git-ignored. Never commit database dumps that contain admin hashes or SMTP settings (the repository is public).
+
+---
+
+## 9. Admin panel on its own domain (e.g. admin.example.com)
+
+One upload is enough - both domains use the same files:
+
+1. Upload the whole `zenvixweb` folder (for example to `/home/user/zenvix`).
+2. Website domain (`www.example.com`): document root = `/home/user/zenvix`.
+3. Admin domain (`admin.example.com`): document root = `/home/user/zenvix/admin`.
+4. In `includes/config.php` set `'site_url' => 'https://www.example.com'` so the admin loads logos and links from the website.
+5. Use HTTPS on both. Sessions are per domain, so you sign in on the admin domain only.
+
+Deploying from the Zenvix app: **Deployment -> Deploy to Server -> What to upload** lets you send the whole project or one folder, and "Leave out a folder" skips folders such as `admin`. Make one deployment per folder when the pieces go to different servers.

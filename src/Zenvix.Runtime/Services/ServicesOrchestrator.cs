@@ -252,6 +252,24 @@ namespace Zenvix.Runtime.Services
                 inst.Status = ServiceStatus.Starting;
                 InstanceStateChanged?.Invoke(inst);
 
+                // A database of this Zenvix install is already serving this port (started from the Databases
+                // page, a previous session, ...): use it. Starting a second one used to make Zenvix kill the
+                // first as "stale" and start again - two slow starts in a row.
+                if ((inst.Type == RuntimeServiceType.MySQL || inst.Type == RuntimeServiceType.MariaDB) && inst.Port > 0)
+                {
+                    var existing = MySqlControl.FindRunningZenvixServer(inst.Port);
+                    if (existing != null)
+                    {
+                        Log.Information("[Orchestrator] {Name} is already running on port {Port} (PID {Pid}); reusing it.", inst.Name, inst.Port, existing.Id);
+                        inst.ProcessId = existing.Id;
+                        inst.Notes = string.Empty;
+                        inst.Status = ServiceStatus.Running;
+                        inst.LastStarted ??= DateTime.Now;
+                        InstanceStateChanged?.Invoke(inst);
+                        return true;
+                    }
+                }
+
                 _resolvedRuntimes.Remove(inst.Type); // pick up a PHP version switch / newly installed runtime
                 var binPath = GetBinaryPath(inst.Type);
                 
@@ -404,7 +422,7 @@ namespace Zenvix.Runtime.Services
 
                 // ── 4. HEALTH VALIDATION ──────────────────────────
                 // Databases can take longer to initialize, give them up to 45s
-                var timeout = (inst.Type == RuntimeServiceType.MySQL || inst.Type == RuntimeServiceType.MariaDB) ? 45_000 : 30_000;
+                var timeout = (inst.Type == RuntimeServiceType.MySQL || inst.Type == RuntimeServiceType.MariaDB) ? 120_000 : 30_000;
                 
                 inst.Notes = "Waiting for port...";
                 InstanceStateChanged?.Invoke(inst);
@@ -569,7 +587,36 @@ namespace Zenvix.Runtime.Services
             inst.Status = ServiceStatus.Stopping;
             InstanceStateChanged?.Invoke(inst);
 
-            if (_runningProcesses.TryGetValue(instanceId, out var proc))
+            _runningProcesses.TryGetValue(instanceId, out var proc);
+
+            // Databases: ask the server to shut down (flushes InnoDB), so the next start does not need crash
+            // recovery. Only if that fails do we fall back to killing it below.
+            if (inst.Type == RuntimeServiceType.MySQL || inst.Type == RuntimeServiceType.MariaDB)
+            {
+                try
+                {
+                    var bin = GetBinaryPath(inst.Type);
+                    if (bin != null)
+                    {
+                        var (user, pass) = _credentialsManager.GetCredentials(inst.Type);
+                        var sw = Stopwatch.StartNew();
+                        if (await MySqlControl.ShutdownGracefullyAsync(Path.GetDirectoryName(bin)!, inst.Port, user, pass))
+                        {
+                            await MySqlControl.WaitForExitAsync(proc);
+                            Log.Information("[Orchestrator] {Name} shut down cleanly in {Ms} ms.", inst.Name, sw.ElapsedMilliseconds);
+                            _runningProcesses.Remove(instanceId);
+                            inst.Status = ServiceStatus.Stopped;
+                            inst.ProcessId = null;
+                            InstanceStateChanged?.Invoke(inst);
+                            return true;
+                        }
+                        Log.Warning("[Orchestrator] {Name} did not shut down cleanly; killing it.", inst.Name);
+                    }
+                }
+                catch (Exception ex) { Log.Warning(ex, "[Orchestrator] clean shutdown failed for {Name}", inst.Name); }
+            }
+
+            if (proc != null)
             {
                 try { proc.Kill(true); } catch { }
                 _runningProcesses.Remove(instanceId);

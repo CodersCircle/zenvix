@@ -42,24 +42,24 @@ namespace Zenvix.Modules.Deployment
                 return false;
             }
 
-            if (!Directory.Exists(Path.Combine(p.LocalPath, ".git")))
+            if (!Directory.Exists(Path.Combine(p.UploadPath, ".git")))
             {
                 if (!await Step(p, $"init -b {Q(p.GitBranch)}", log, ct)) return false;
             }
 
-            var gitignore = Path.Combine(p.LocalPath, ".gitignore");
+            var gitignore = Path.Combine(p.UploadPath, ".gitignore");
             if (!File.Exists(gitignore))
             {
                 await File.WriteAllTextAsync(gitignore, DefaultGitIgnore, ct);
                 log.Report("Created .gitignore (keeps .env, vendor and node_modules out of the repository).");
             }
 
-            var existing = await RunGitAsync(p.LocalPath, "remote get-url origin", ct);
+            var existing = await RunGitAsync(p.UploadPath, "remote get-url origin", ct);
             var verb = existing.ExitCode == 0 ? "set-url" : "add";
             if (!await Step(p, $"remote {verb} origin {Q(p.GitRemoteUrl)}", log, ct)) return false;
 
             log.Report("Checking access to the remote ...");
-            var ls = await RunGitAsync(p.LocalPath, "ls-remote --heads origin", ct);
+            var ls = await RunGitAsync(p.UploadPath, "ls-remote --heads origin", ct);
             if (ls.ExitCode != 0)
             {
                 log.Report(ls.Output.Trim());
@@ -73,15 +73,15 @@ namespace Zenvix.Modules.Deployment
         public async Task<bool> DeployAsync(DeploymentProfile p, string commitMessage, IProgress<string> log, CancellationToken ct = default)
         {
             if (!ValidateCommon(p, log)) return false;
-            if (!Directory.Exists(Path.Combine(p.LocalPath, ".git")) && !await ConnectAsync(p, log, ct)) return false;
+            if (!Directory.Exists(Path.Combine(p.UploadPath, ".git")) && !await ConnectAsync(p, log, ct)) return false;
 
             if (!await Step(p, "add -A", log, ct)) return false;
 
-            var status = await RunGitAsync(p.LocalPath, "status --porcelain", ct);
+            var status = await RunGitAsync(p.UploadPath, "status --porcelain", ct);
             if (!string.IsNullOrWhiteSpace(status.Output))
             {
                 var msg = string.IsNullOrWhiteSpace(commitMessage) ? $"Deploy from Zenvix {DateTime.Now:yyyy-MM-dd HH:mm}" : commitMessage;
-                var commit = await RunGitAsync(p.LocalPath, $"commit -m {Q(msg)}", ct);
+                var commit = await RunGitAsync(p.UploadPath, $"commit -m {Q(msg)}", ct);
                 log.Report(commit.Output.Trim());
                 if (commit.ExitCode != 0)
                 {
@@ -102,7 +102,7 @@ namespace Zenvix.Modules.Deployment
 
         private static bool ValidateCommon(DeploymentProfile p, IProgress<string> log)
         {
-            if (!Directory.Exists(p.LocalPath)) { log.Report($"✖ Local folder not found: {p.LocalPath}"); return false; }
+            if (!Directory.Exists(p.UploadPath)) { log.Report($"✖ Local folder not found: {p.UploadPath}"); return false; }
             if (string.IsNullOrWhiteSpace(p.GitRemoteUrl)) { log.Report("✖ Repository URL is required."); return false; }
             if (string.IsNullOrWhiteSpace(p.GitBranch)) p.GitBranch = "main";
             return true;
@@ -111,7 +111,7 @@ namespace Zenvix.Modules.Deployment
         private static async Task<bool> Step(DeploymentProfile p, string args, IProgress<string> log, CancellationToken ct)
         {
             log.Report($"$ git {args}");
-            var r = await RunGitAsync(p.LocalPath, args, ct);
+            var r = await RunGitAsync(p.UploadPath, args, ct);
             if (!string.IsNullOrWhiteSpace(r.Output)) log.Report(r.Output.TrimEnd());
             if (r.ExitCode != 0) log.Report($"✖ git exited with code {r.ExitCode}");
             return r.ExitCode == 0;

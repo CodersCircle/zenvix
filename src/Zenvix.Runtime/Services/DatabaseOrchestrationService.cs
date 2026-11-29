@@ -168,6 +168,18 @@ namespace Zenvix.Runtime.Services
                 // Check if binary exists
                 var binPath = GetBinaryPath(instance.Engine);
                 bool launched = false;
+                var isMySql = instance.Engine == DbEngineType.MySQL || instance.Engine == DbEngineType.MariaDB;
+
+                // Already running from this Zenvix (dashboard, earlier session...): use it instead of starting twice.
+                if (isMySql && instance.Port > 0 && MySqlControl.FindRunningZenvixServer(instance.Port) is { } running)
+                {
+                    Log.Information("{Name} is already running on port {Port} (PID {Pid}); reusing it.", instance.Name, instance.Port, running.Id);
+                    instance.ProcessId = running.Id;
+                    instance.Status = DbInstanceStatus.Running;
+                    instance.LastStarted ??= DateTime.Now;
+                    InstanceStateChanged?.Invoke(instance);
+                    return true;
+                }
 
                 if (binPath != null)
                 {
@@ -184,6 +196,16 @@ namespace Zenvix.Runtime.Services
                         _runningProcesses[instanceId] = proc;
                         instance.ProcessId = proc.Id;
                         launched = true;
+
+                        // "Running" only once the server really accepts connections (was: the moment the process launched).
+                        if (isMySql && instance.Port > 0)
+                        {
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            while (sw.Elapsed < TimeSpan.FromSeconds(120) && !MySqlControl.IsListening(instance.Port) && !proc.HasExited)
+                                await Task.Delay(300);
+                            if (proc.HasExited || !MySqlControl.IsListening(instance.Port)) launched = false;
+                            else Log.Information("{Name} accepts connections after {Sec:0.0} s.", instance.Name, sw.Elapsed.TotalSeconds);
+                        }
                     }
                 }
                 else
@@ -218,7 +240,24 @@ namespace Zenvix.Runtime.Services
 
             try
             {
-                if (_runningProcesses.TryGetValue(instanceId, out var proc) && !proc.HasExited)
+                _runningProcesses.TryGetValue(instanceId, out var proc);
+
+                // MySQL / MariaDB: clean SHUTDOWN first (no crash recovery on the next start), kill only as a fallback.
+                if (instance.Engine == DbEngineType.MySQL || instance.Engine == DbEngineType.MariaDB)
+                {
+                    var bin = GetBinaryPath(instance.Engine);
+                    if (bin != null && await MySqlControl.ShutdownGracefullyAsync(Path.GetDirectoryName(bin)!, instance.Port, "root", ""))
+                    {
+                        await MySqlControl.WaitForExitAsync(proc);
+                        _runningProcesses.Remove(instanceId);
+                        instance.Status = DbInstanceStatus.Stopped;
+                        instance.ProcessId = null;
+                        InstanceStateChanged?.Invoke(instance);
+                        return true;
+                    }
+                }
+
+                if (proc != null && !proc.HasExited)
                 {
                     proc.Kill(true);
                     _runningProcesses.Remove(instanceId);

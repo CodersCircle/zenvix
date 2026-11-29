@@ -368,9 +368,16 @@ namespace Zenvix.Runtime.Services
             sb.AppendLine("bind-address=127.0.0.1");
             sb.AppendLine("max_connections=100");
             sb.AppendLine("innodb_buffer_pool_size=128M");
-            sb.AppendLine("innodb_flush_log_at_trx_commit=1");
             sb.AppendLine("innodb_log_buffer_size=8M");
             sb.AppendLine("innodb_lock_wait_timeout=50");
+            // Local development tuning: faster start and less disk activity.
+            sb.AppendLine("skip-log-bin");                      // binary log is only for replication / point-in-time restore
+            sb.AppendLine("mysqlx=OFF");                        // X Protocol listener (port 33060) is not used
+            // NOTE: do not add skip-name-resolve: root@localhost would then no longer match TCP connections from 127.0.0.1.
+            sb.AppendLine("performance_schema=OFF");            // saves start time and ~100 MB RAM
+            sb.AppendLine("innodb_validate_tablespace_paths=OFF"); // don't re-validate every .ibd file at each start
+            sb.AppendLine("innodb_flush_log_at_trx_commit=2");  // fsync once a second instead of per commit (shutdown is clean)
+            sb.AppendLine("character-set-server=utf8mb4");
             return sb.ToString();
         }
 

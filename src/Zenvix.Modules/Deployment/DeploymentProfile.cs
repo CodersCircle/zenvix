@@ -20,6 +20,17 @@ namespace Zenvix.Modules.Deployment
         public string Name { get; set; } = "New deployment";
         public DeployMethod Method { get; set; } = DeployMethod.Ssh;
         public string LocalPath { get; set; } = string.Empty;
+        /// <summary>
+        /// Optional folder inside <see cref="LocalPath"/> to upload instead of the whole project, e.g. "admin"
+        /// when the admin panel and the website live on different domains (one deployment per folder).
+        /// </summary>
+        public string SubFolder { get; set; } = string.Empty;
+
+        /// <summary>The folder that is actually uploaded / pushed.</summary>
+        [JsonIgnore]
+        public string UploadPath => string.IsNullOrWhiteSpace(SubFolder)
+            ? LocalPath
+            : Path.GetFullPath(Path.Combine(LocalPath, SubFolder.Trim().Trim('\\', '/')));
 
         // ── SSH / SFTP ──
         public string Host { get; set; } = string.Empty;

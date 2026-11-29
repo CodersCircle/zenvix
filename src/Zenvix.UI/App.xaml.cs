@@ -164,7 +164,7 @@ namespace Zenvix.UI
                         .Where(i => i.ProcessId.HasValue || i.Status == Zenvix.Core.Models.ServiceStatus.Running)
                         .Select(i => orchestrator.StopAsync(i.Id))
                         .ToArray();
-                    System.Threading.Tasks.Task.WaitAll(running, TimeSpan.FromSeconds(10));
+                    System.Threading.Tasks.Task.WaitAll(running, TimeSpan.FromSeconds(30)); // databases shut down cleanly
                 }
             }
             catch (Exception ex) { Serilog.Log.Warning(ex, "Failed to stop services on exit"); }

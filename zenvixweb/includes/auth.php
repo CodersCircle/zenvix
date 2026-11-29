@@ -95,9 +95,13 @@ function admin_boot(): void
     apply_timezone();
     $nonce = base64_encode(random_bytes(16));
     $GLOBALS['csp_nonce'] = $nonce;
+    $siteOrigin = '';
+    if (site_url() !== '' && ($u = parse_url(site_url())) && !empty($u['host'])) {
+        $siteOrigin = ' ' . $u['scheme'] . '://' . $u['host'] . (isset($u['port']) ? ':' . $u['port'] : '');
+    }
     header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-$nonce' https://cdn.tailwindcss.com https://unpkg.com; "
         . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
-        . "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'");
+        . "img-src 'self' data: blob:" . $siteOrigin . "; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'");
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');

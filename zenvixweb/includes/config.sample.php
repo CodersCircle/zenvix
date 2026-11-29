@@ -15,6 +15,11 @@ return [
     'db_user'        => 'zenvix_user',
     'db_pass'        => 'your_strong_db_password',
 
+    // Public address of the website (no trailing slash). REQUIRED when the admin panel is served from its own
+    // domain or subdomain (e.g. admin.example.com), so logos and links point to the website.
+    // Leave empty when the admin is simply the /admin folder of the website.
+    // 'site_url' => 'https://www.example.com',
+
     // Initial Admin Setup (Used to seed the first administrator account if no admin exists)
     'admin_email'    => 'admin@zenvix.com',
     'admin_password' => 'ChangeThisPassword123!',

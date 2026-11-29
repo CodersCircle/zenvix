@@ -21,9 +21,49 @@
         </Style>
         <Style x:Key="SectionCard" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="22" />
             <Setter Property="Margin" Value="0,0,0,16" />
+        </Style>
+
+        <!-- Simple underlined tabs, same look as the rest of the app -->
+        <Style TargetType="TabControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+                                <StackPanel Orientation="Horizontal" IsItemsHost="True" />
+                            </Border>
+                            <ContentPresenter ContentSource="SelectedContent" />
+                        </DockPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd" BorderThickness="0,0,0,2" BorderBrush="Transparent" Padding="14,8" Margin="0,0,4,-1">
+                            <ContentPresenter ContentSource="Header" TextElement.FontWeight="SemiBold" TextElement.FontSize="14" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="Caps" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
@@ -46,11 +86,10 @@
                        Style="{DynamicResource Zenvix.Subtitle}" Margin="0,4,0,0" />
         </StackPanel>
 
-        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTab}" Background="Transparent"
-                    mah:TabControlHelper.Underlined="SelectedTabItem">
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTab}" Background="Transparent">
 
             <!-- ═══════════════════ SHARE DEMO ═══════════════════ -->
-            <TabItem Header="Share Demo (Free)" mah:HeaderedControlHelper.HeaderFontSize="15">
+            <TabItem Header="Share Demo (Free)">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
                     <StackPanel>
                         <Border Style="{StaticResource SectionCard}">
@@ -70,7 +109,7 @@
                             </Grid>
                         </Border>
 
-                        <TextBlock Text="No websites yet — create one in the Websites section first."
+                        <TextBlock Text="You have no projects yet. Create or open one in the Websites section, and it shows up here."
                                    Foreground="{DynamicResource TextSecondaryBrush}" Margin="4,8">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -155,7 +194,7 @@
             </TabItem>
 
             <!-- ═══════════════════ DEPLOY TO SERVER ═══════════════════ -->
-            <TabItem Header="Deploy to Server" mah:HeaderedControlHelper.HeaderFontSize="15">
+            <TabItem Header="Deploy to Server">
                 <Grid Margin="0,12,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="230" />
@@ -228,8 +267,16 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="Pick a Zenvix website (optional)" Style="{StaticResource FieldLabel}" />
-                                            <ComboBox ItemsSource="{Binding Websites}" SelectedItem="{Binding SelectedWebsiteForProfile}"
-                                                      DisplayMemberPath="Name" Padding="10,7" />
+                                            <ComboBox ItemsSource="{Binding Websites}" SelectedItem="{Binding SelectedWebsiteForProfile}" Padding="10,7">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Domain}" Margin="10,0,0,0" Opacity="0.65" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock Text="Local project folder" Style="{StaticResource FieldLabel}" />
@@ -238,6 +285,31 @@
                                                 Style="{DynamicResource Zenvix.Button.Ghost}" Padding="14,7" Margin="8,0,0,0" />
                                         <TextBox Text="{Binding SelectedProfile.LocalPath, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" />
                                     </DockPanel>
+
+                                    <TextBlock Text="What to upload" Style="{StaticResource FieldLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Upload only this folder" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                            <ComboBox ItemsSource="{Binding SubFolders}" SelectedItem="{Binding SelectedSubFolder, Mode=TwoWay}" Padding="10,7" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Leave out a folder" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Leave out" Command="{Binding LeaveOutFolderCommand}"
+                                                        Style="{DynamicResource Zenvix.Button.Ghost}" Padding="14,7" Margin="8,0,0,0" />
+                                                <ComboBox ItemsSource="{Binding SubFolders}" SelectedItem="{Binding FolderToLeaveOut}" Padding="10,7" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding UploadSummary}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Foreground="{DynamicResource AccentBrush}" />
+                                    <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Text="Website and admin panel on different domains? Make one deployment per folder: each with its own server and remote folder." />
 
                                     <TextBlock Text="Deploy method" Style="{StaticResource FieldLabel}" />
                                     <StackPanel Orientation="Horizontal">
