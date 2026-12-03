@@ -25,7 +25,7 @@ jobs:
       run: dotnet build ./src/Zenvix.sln --no-restore --configuration Release
 
     - name: Test
-      run: dotnet test ./src/Zenvix.sln --no-build --verbosity normal
+      run: dotnet test ./src/Zenvix.sln --no-build --configuration Release --verbosity normal
 
     - name: Publish Portable
       run: dotnet publish ./src/Zenvix.UI/Zenvix.UI.csproj -c Release -o ./publish/portable --runtime win-x64 --self-contained true
