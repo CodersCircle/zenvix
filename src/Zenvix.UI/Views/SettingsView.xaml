@@ -142,9 +142,12 @@
                         <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,22,0,0" Padding="0,18,0,0">
                             <StackPanel>
                                 <TextBlock Text="Zenvix version" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="{Binding AppVersion, StringFormat='Running v{0} · pick a build to update or roll back'}" FontSize="11"
+                                <TextBlock Text="{Binding AppVersion, StringFormat='Running v{0} · pick a build to update or roll back'}" FontSize="11" Visibility="{Binding IsStandalone, Converter={StaticResource BooleanToVisibilityConverter}}"
                                            Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,10" />
-                                <Grid>
+                                <TextBlock Text="{Binding AppVersion, StringFormat='Running v{0} · updates are delivered through Microsoft Store'}" FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Visibility="{Binding IsStoreEdition, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <Grid Visibility="{Binding IsStandalone, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -184,8 +187,8 @@
                     </Grid>
                 </Border>
 
-                <!-- UPDATES CARD -->
-                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Margin="0,0,0,20" ClipToBounds="True">
+                <!-- UPDATES CARD (standalone only; the Store edition is updated by Microsoft Store) -->
+                <Border Visibility="{Binding IsStandalone, Converter={StaticResource BooleanToVisibilityConverter}}" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Margin="0,0,0,20" ClipToBounds="True">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />

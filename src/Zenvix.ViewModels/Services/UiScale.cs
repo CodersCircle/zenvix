@@ -12,7 +12,7 @@ namespace Zenvix.ViewModels.Services
     {
         public static readonly string[] Options = { "Auto", "70%", "80%", "90%", "100%", "110%" };
 
-        private static readonly string ConfigFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "ui.json");
+        private static readonly string ConfigFile = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "ui.json");
         private static string? _current;
 
         public static event Action? Changed;

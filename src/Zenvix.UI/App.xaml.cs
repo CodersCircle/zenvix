@@ -21,8 +21,34 @@ namespace Zenvix.UI
         private static System.Threading.EventWaitHandle? _showSignal;
         private Zenvix.UI.Services.TrayIcon? _tray;
 
+        /// <summary>A packaged app starts in System32 and cannot write to its own folder.</summary>
+        private static void PrepareStoreEdition()
+        {
+            System.IO.Directory.CreateDirectory(Zenvix.Shared.AppPaths.DataRoot);
+            Zenvix.Shared.AppPaths.SeedShippedFiles(Zenvix.Shared.AppPaths.InstallDir, Zenvix.Shared.AppPaths.DataRoot);
+            Environment.CurrentDirectory = Zenvix.Shared.AppPaths.DataRoot;
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
+            if (Zenvix.Shared.AppPaths.IsStoreEdition) PrepareStoreEdition();
+
+            // Packaging check (used by msix\build-msix.ps1): report paths and exit without touching any service.
+            if (e.Args.Length == 2 && e.Args[0] == "--package-check")
+            {
+                System.IO.File.WriteAllLines(e.Args[1], new[]
+                {
+                    "store=" + Zenvix.Shared.AppPaths.IsStoreEdition,
+                    "install=" + Zenvix.Shared.AppPaths.InstallDir,
+                    "data=" + Zenvix.Shared.AppPaths.DataRoot,
+                    "manifest=" + System.IO.File.Exists(System.IO.Path.Combine(Zenvix.Shared.AppPaths.InstallDir, "runtime-manifest.json")),
+                    "seededTools=" + System.IO.Directory.Exists(System.IO.Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "tools")),
+                });
+                IsExiting = true;
+                Shutdown();
+                return;
+            }
+
             // One Zenvix at a time: starting it again (Start menu, desktop icon) shows the running one,
             // instead of a second copy fighting over ports 80/3307.
             var id = "Zenvix-" + Environment.UserName;
@@ -212,6 +238,7 @@ namespace Zenvix.UI
             services.AddSingleton<Zenvix.Modules.Deployment.ISshDeployService, Zenvix.Modules.Deployment.SshDeployService>();
             services.AddSingleton<Zenvix.Modules.Deployment.IGitDeployService, Zenvix.Modules.Deployment.GitDeployService>();
             services.AddSingleton<Zenvix.Modules.Deployment.IShareTunnelService, Zenvix.Modules.Deployment.ShareTunnelService>();
+            services.AddSingleton<Zenvix.Modules.Deployment.IDemoShareService, Zenvix.Modules.Deployment.DemoShareService>();
             services.AddSingleton<Zenvix.Modules.Containers.IContainerEngine, Zenvix.Modules.Containers.ContainerEngine>();
             services.AddSingleton<Zenvix.Modules.Toolchain.IToolchainManager, Zenvix.Modules.Toolchain.ToolchainManager>();
             services.AddSingleton<Zenvix.Modules.Toolchain.IProjectScaffolder, Zenvix.Modules.Toolchain.ProjectScaffolder>();

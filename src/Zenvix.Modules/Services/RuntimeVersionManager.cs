@@ -26,7 +26,7 @@ namespace Zenvix.Modules.Services
 
         public RuntimeVersionManager()
         {
-            _baseBinPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin");
+            _baseBinPath = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "bin");
         }
 
         public IEnumerable<RuntimeVersion> GetAvailablePhpVersions()

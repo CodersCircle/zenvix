@@ -19,7 +19,7 @@
         WindowStartupLocation="CenterScreen"
         WindowTitleBrush="#4F46E5"
         TitleForeground="#fdfdfdff"
-        ShowTitleBar="True" FontFamily="{StaticResource Zenvix.Font}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+        ShowTitleBar="True" FontFamily="{StaticResource Zenvix.Font}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextHintingMode="Fixed" TextOptions.TextRenderingMode="ClearType">
 
     <Window.Resources>
         <conv:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />

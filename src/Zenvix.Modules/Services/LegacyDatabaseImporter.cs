@@ -40,7 +40,7 @@ namespace Zenvix.Modules.Services
         private readonly IServicesOrchestrator _services;
         private readonly IDatabaseCredentialsManager _credentials;
         private readonly IWebsiteOrchestrator _websites;
-        private readonly string _base = AppDomain.CurrentDomain.BaseDirectory;
+        private readonly string _base = Zenvix.Shared.AppPaths.DataRoot;
         private readonly SemaphoreSlim _gate = new(1, 1);
 
         private string StateFile => Path.Combine(_base, "config", "imported-databases.json");

@@ -37,7 +37,7 @@ namespace Zenvix.Modules.Services
                 projects.Add(new Website
                 {
                     Name = name,
-                    Domain = $"{name.ToLower().Replace(" ", "-")}.test",
+                    Domain = name.ToLower().Replace(" ", "-") + Zenvix.Shared.AppPaths.DefaultDomainSuffix,
                     LocalPath = dir,
                     PhpVersion = phpVersion,
                     Status = WebsiteStatus.Stopped

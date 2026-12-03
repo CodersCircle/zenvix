@@ -316,8 +316,8 @@ async function loadReleaseStats() {
     return stats;
 }
 
-// The installer version the download buttons point to (versions/Zenvix-Setup-V113.exe).
-const SITE_VERSION = (window.ZENVIX_SITE && window.ZENVIX_SITE.version) || '1.1.3';
+// The installer version the download buttons point to (versions/Zenvix-Setup-V114.exe).
+const SITE_VERSION = (window.ZENVIX_SITE && window.ZENVIX_SITE.version) || '1.1.4';
 
 function compareVersions(a, b) {
     const pa = String(a).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);

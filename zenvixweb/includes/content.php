@@ -15,8 +15,8 @@ function content_defaults(): array
             'description' => 'Zenvix is a professional multi-framework local web hosting OS and developer suite for Windows. Run Nginx, Apache, PHP, MySQL, phpMyAdmin, and Mailpit with zero config.',
         ],
         'download' => [
-            'url' => 'https://github.com/CodersCircle/zenvix/raw/main/versions/Zenvix-Setup-V113.exe',
-            'version' => '1.1.3',
+            'url' => 'https://github.com/CodersCircle/zenvix/raw/main/versions/Zenvix-Setup-V114.exe',
+            'version' => '1.1.4',
             'size' => '73 MB',
             'nav_label' => 'Download Setup',
             'hero_label' => 'Download for Windows',

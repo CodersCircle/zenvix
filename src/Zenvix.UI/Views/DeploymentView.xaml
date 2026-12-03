@@ -105,6 +105,8 @@
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                     <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
                                                Text="Click Share and Zenvix opens a secure Cloudflare tunnel with a public https:// link you can send to a client or teammate. Free, no account, no router or firewall setup. The link stops working as soon as you stop sharing or close Zenvix." />
+                                    <TextBlock Text="{Binding DemoLimitsText}" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" />
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -153,6 +155,8 @@
                                                 <TextBox Text="{Binding PublicUrl, Mode=OneWay}" IsReadOnly="True" Margin="17,10,0,0"
                                                          Style="{StaticResource Field}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"
                                                          Visibility="{Binding IsSharing, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                <TextBlock Text="{Binding ExpiryText}" FontSize="11" Margin="17,4,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Visibility="{Binding IsSharing, Converter={StaticResource BoolToVisibilityConverter}}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                                                 <mah:ProgressRing Width="20" Height="20" Margin="0,0,10,0"

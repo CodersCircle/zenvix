@@ -1,3 +1,6 @@
+﻿using System.Net.Sockets;
+using System.Net.Http;
+using System.Net;
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -26,6 +29,8 @@ namespace Zenvix.ViewModels.Deployment
         [ObservableProperty] private bool _isSharing;
         [ObservableProperty] private bool _isBusy;
         [ObservableProperty] private string? _publicUrl;
+        /// <summary>How long the demo stays available, e.g. "Live demo ends 13 Dec".</summary>
+        [ObservableProperty] private string? _expiryText;
     }
 
     public partial class DeploymentViewModel : ObservableObject
@@ -34,6 +39,9 @@ namespace Zenvix.ViewModels.Deployment
         private readonly ISshDeployService _ssh;
         private readonly IGitDeployService _git;
         private readonly IShareTunnelService _tunnels;
+        private readonly IDemoShareService _demos;
+        private readonly IRuntimeConfigGenerator _config;
+        private readonly Timer _demoTimer;
         private readonly IServicesOrchestrator _services;
         private readonly IRuntimeStateManager _state;
         private readonly IWebsiteOrchestrator _sites;
@@ -43,6 +51,7 @@ namespace Zenvix.ViewModels.Deployment
         private CancellationTokenSource? _cts;
 
         public ObservableCollection<ShareItem> ShareItems { get; } = new();
+        [ObservableProperty] private string _demoLimitsText = "";
         public ObservableCollection<DeploymentProfile> Profiles { get; } = new();
         public ObservableCollection<string> ActivityLog { get; } = new();
         /// <summary>All of the user's projects (the same list as the Websites page).</summary>
@@ -102,8 +111,9 @@ namespace Zenvix.ViewModels.Deployment
         public DeploymentViewModel(
             IDeploymentStore store, ISshDeployService ssh, IGitDeployService git, IShareTunnelService tunnels,
             IServicesOrchestrator services, IRuntimeStateManager state, IWebsiteOrchestrator sites, IDialogService dialogs,
-            IClipboardService clipboard, IDispatcherService dispatcher)
+            IClipboardService clipboard, IDispatcherService dispatcher, IDemoShareService demos, IRuntimeConfigGenerator config)
         {
+            _demos = demos; _config = config;
             _store = store; _ssh = ssh; _git = git; _tunnels = tunnels; _services = services;
             _state = state; _sites = sites; _dialogs = dialogs; _clipboard = clipboard; _dispatcher = dispatcher;
 
@@ -113,8 +123,10 @@ namespace Zenvix.ViewModels.Deployment
 
             _sites.Websites.CollectionChanged += (_, _) => _dispatcher.BeginInvoke(SyncShareItems);
             SyncShareItems();
+            _demoTimer = new Timer(_ => _dispatcher.BeginInvoke(() => _ = StopExpiredDemosAsync()), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
             _ = Task.Run(async () =>
             {
+                await RefreshDemoLimitsAsync();
                 var v = await _git.GetGitVersionAsync();
                 _dispatcher.BeginInvoke(() => GitVersion = v);
             });
@@ -147,9 +159,7 @@ namespace Zenvix.ViewModels.Deployment
 
             if (item.IsSharing)
             {
-                _tunnels.Stop(key);
-                item.IsSharing = false;
-                item.PublicUrl = null;
+                await StopShareAsync(item);
                 NewLog().Report($"Stopped sharing {item.Name}.");
                 return;
             }
@@ -158,27 +168,148 @@ namespace Zenvix.ViewModels.Deployment
             var log = NewLog();
             try
             {
-                // The site must be served locally first (start it if it is stopped).
-                if (item.Website.Status != WebsiteStatus.Running)
+                var live = ShareItems.Count(s => s != item && _tunnels.IsSharing(s.Website.Id.ToString()));
+                var decision = await _demos.CheckAsync(key, live);
+                if (!decision.Allowed) { log.Report($"✖ {decision.Message}"); return; }
+
+                var origin = await PrepareLocalSiteAsync(item.Website, log);
+                if (origin == null) return;
+
+                var result = await _tunnels.StartAsync(key, origin.Value.Url, origin.Value.HostHeader, log);
+                if (!result.Success || result.PublicUrl == null)
                 {
-                    log.Report($"Starting {item.Name} ...");
-                    if (!await _sites.DeployWebsiteAsync(item.Website)) { log.Report($"✖ {item.Name} could not be started: {item.Website.Notes}"); return; }
-                }
-                var nginx = _services.Instances.FirstOrDefault(i => i.Type == RuntimeServiceType.Nginx);
-                if (nginx == null) { log.Report("✖ Nginx service not found."); return; }
-                if (nginx.Status != ServiceStatus.Running)
-                {
-                    log.Report("Starting Nginx ...");
-                    if (!await _services.StartAsync(nginx.Id)) { log.Report($"✖ Nginx could not start: {nginx.Notes}"); return; }
+                    log.Report($"✖ {result.Message}");
+                    await RemoveShareServerAsync(item.Website);
+                    return;
                 }
 
-                var origin = item.Website.SslEnabled ? "https://127.0.0.1:443" : $"http://127.0.0.1:{nginx.Port}";
-                var result = await _tunnels.StartAsync(key, origin, item.Domain, log);
-                item.IsSharing = result.Success;
-                item.PublicUrl = result.PublicUrl;
-                if (!result.Success) log.Report($"✖ {result.Message}");
+                var link = await _demos.PublishAsync(key, item.Name, result.PublicUrl);
+                if (!link.Allowed || link.Url == null)
+                {
+                    log.Report($"✖ {link.Message}");
+                    await StopShareAsync(item);
+                    return;
+                }
+                if (link.Message.Length > 0) log.Report(link.Message);
+
+                item.PublicUrl = link.Url;
+                item.ExpiryText = link.ExpiresUtc is DateTime end ? $"Live demo ends {end.ToLocalTime():d MMM yyyy}" : null;
+                item.IsSharing = true;
+                log.Report($"✔ {item.Name} is live at {link.Url}");
+            }
+            catch (Exception ex)
+            {
+                log.Report($"✖ Sharing failed: {ex.Message}");
+                await StopShareAsync(item);
             }
             finally { item.IsBusy = false; }
+        }
+
+        /// <summary>Starts everything the project needs and returns the local address the tunnel should open.</summary>
+        private async Task<(string Url, string? HostHeader)?> PrepareLocalSiteAsync(Website site, IProgress<string> log)
+        {
+            var php = _services.Instances.FirstOrDefault(i => i.Type == RuntimeServiceType.PhpFpm);
+            var needsStart = site.Status != WebsiteStatus.Running
+                             || (!site.IsDevServerProject && php != null && php.Status != ServiceStatus.Running);
+            if (needsStart)
+            {
+                log.Report($"Starting {site.Name} ...");
+                if (!await _sites.DeployWebsiteAsync(site)) { log.Report($"✖ {site.Name} could not be started: {site.Notes}"); return null; }
+            }
+
+            if (site.IsDevServerProject)
+            {
+                if (site.DevPort is not int devPort) { log.Report($"✖ {site.Name} has no dev server port."); return null; }
+                return await AnswersAsync($"http://localhost:{devPort}", log) ? ($"http://localhost:{devPort}", $"localhost:{devPort}") : null;
+            }
+
+            var nginx = _services.Instances.FirstOrDefault(i => i.Type == RuntimeServiceType.Nginx);
+            if (nginx == null) { log.Report("✖ Nginx service not found."); return null; }
+
+            var port = FreePort();
+            _config.GenerateShareVHost(site, port);
+            var ok = nginx.Status == ServiceStatus.Running ? await _services.RestartAsync(nginx.Id) : await _services.StartAsync(nginx.Id);
+            if (!ok) { log.Report($"✖ Nginx could not start: {nginx.Notes}"); _config.RemoveShareVHost(site); return null; }
+
+            var url = $"http://127.0.0.1:{port}";
+            if (await AnswersAsync(url, log)) return (url, null);
+            await RemoveShareServerAsync(site);
+            return null;
+        }
+
+        /// <summary>Never publish a link that only shows "502 Bad Gateway": the local site has to answer first.</summary>
+        private static async Task<bool> AnswersAsync(string url, IProgress<string> log)
+        {
+            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(45) };
+            var problem = "";
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    using var response = await http.GetAsync(url);
+                    var code = (int)response.StatusCode;
+                    if (code is not (502 or 503 or 504))
+                    {
+                        if (code >= 500) log.Report($"Note: the site itself answers with error {code}. Check its logs.");
+                        return true;
+                    }
+                    problem = $"the web server answered {code} (PHP is not responding)";
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { problem = ex.Message; }
+                await Task.Delay(2000);
+            }
+            log.Report($"✖ Not shared: {problem}. Check Logs → PHP / Nginx, then try again.");
+            return false;
+        }
+
+        private static int FreePort()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
+        }
+
+        private async Task RemoveShareServerAsync(Website site)
+        {
+            if (site.IsDevServerProject) return;
+            _config.RemoveShareVHost(site);
+            var nginx = _services.Instances.FirstOrDefault(i => i.Type == RuntimeServiceType.Nginx);
+            if (nginx?.Status == ServiceStatus.Running) await _services.RestartAsync(nginx.Id);
+        }
+
+        private async Task StopShareAsync(ShareItem item)
+        {
+            var key = item.Website.Id.ToString();
+            _tunnels.Stop(key);
+            item.IsSharing = false;
+            item.PublicUrl = null;
+            item.ExpiryText = null;
+            await RemoveShareServerAsync(item.Website);
+            await _demos.ReleaseAsync(key);
+        }
+
+        private async Task RefreshDemoLimitsAsync()
+        {
+            var limits = await _demos.GetLimitsAsync();
+            _dispatcher.BeginInvoke(() => DemoLimitsText = limits.Enabled
+                ? $"Each project can be live for {limits.Days} days, {limits.MaxLive} at a time."
+                : "Live demos are switched off at the moment.");
+        }
+
+        /// <summary>Closes demos whose time is up (also when the admin shortens or switches off demos).</summary>
+        private async Task StopExpiredDemosAsync()
+        {
+            if (!ShareItems.Any(s => s.IsSharing)) return;
+            var limits = await _demos.GetLimitsAsync();
+            foreach (var item in ShareItems.Where(s => s.IsSharing).ToList())
+            {
+                var expires = _demos.ExpiresUtc(item.Website.Id.ToString());
+                if (limits.Enabled && (expires == null || expires > DateTime.UtcNow)) continue;
+                await StopShareAsync(item);
+                NewLog().Report($"Live demo of {item.Name} ended.");
+            }
         }
 
         [RelayCommand]

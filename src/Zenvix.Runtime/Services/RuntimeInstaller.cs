@@ -27,7 +27,7 @@ namespace Zenvix.Runtime.Services
 
         public RuntimeInstaller()
         {
-            _runtimesRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes");
+            _runtimesRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "runtimes");
             _httpClient = new HttpClient(new HttpClientHandler 
             { 
                 AllowAutoRedirect = true,
@@ -44,8 +44,8 @@ namespace Zenvix.Runtime.Services
         {
             var possiblePaths = new[]
             {
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime-manifest.json"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "runtime-manifest.json")
+                Path.Combine(Zenvix.Shared.AppPaths.InstallDir, "runtime-manifest.json"),
+                Path.Combine(Zenvix.Shared.AppPaths.InstallDir, "..", "..", "..", "..", "runtime-manifest.json")
             };
 
             foreach (var p in possiblePaths)
@@ -59,7 +59,7 @@ namespace Zenvix.Runtime.Services
             }
 
             if (string.IsNullOrEmpty(_manifestPath))
-                _manifestPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime-manifest.json");
+                _manifestPath = Path.Combine(Zenvix.Shared.AppPaths.InstallDir, "runtime-manifest.json");
         }
 
         private void LoadManifest()
@@ -92,7 +92,7 @@ namespace Zenvix.Runtime.Services
         public void EnsureStructure()
         {
             if (!Directory.Exists(_runtimesRoot)) Directory.CreateDirectory(_runtimesRoot);
-            var cacheDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cache", "downloads");
+            var cacheDir = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "cache", "downloads");
             if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir);
         }
 
@@ -119,7 +119,7 @@ namespace Zenvix.Runtime.Services
                 var info = GetVersionInfo(type, version);
                 if (info == null) throw new Exception($"Version {version} not found in manifest.");
 
-                var cacheDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cache", "downloads");
+                var cacheDir = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "cache", "downloads");
                 var zipPath = Path.Combine(cacheDir, $"{type.ToString().ToLower()}_{version.Replace(".", "_")}.zip");
 
                 // 1. Download / Cache Check

@@ -14,7 +14,7 @@ namespace Zenvix.Runtime.Services
     public static class ProcessOwnership
     {
         private static readonly string Root =
-            Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\') + "\\";
+            Path.GetFullPath(Zenvix.Shared.AppPaths.DataRoot).TrimEnd('\\') + "\\";
 
         /// <summary>True only for processes started from the Zenvix folder that are not Zenvix containers.</summary>
         public static bool IsZenvixOwned(Process p)

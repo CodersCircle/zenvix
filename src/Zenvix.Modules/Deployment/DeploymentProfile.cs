@@ -87,7 +87,7 @@ namespace Zenvix.Modules.Deployment
 
     public class DeploymentStore : IDeploymentStore
     {
-        private readonly string _path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "deployments.json");
+        private readonly string _path = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "deployments.json");
         private static readonly JsonSerializerOptions Json = new()
         {
             WriteIndented = true,

@@ -45,7 +45,7 @@ namespace Zenvix.Runtime.Services
         };
 
         private static string Store(string? baseDir) =>
-            Path.Combine(baseDir ?? AppDomain.CurrentDomain.BaseDirectory, "config", "php-extensions.json");
+            Path.Combine(baseDir ?? Zenvix.Shared.AppPaths.DataRoot, "config", "php-extensions.json");
 
         /// <summary>Extensions shipped with the PHP build in <paramref name="extDir"/>, plus built-in opcache.</summary>
         public static IReadOnlyList<string> Available(string extDir)

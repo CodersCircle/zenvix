@@ -109,6 +109,7 @@ If no MySQL database is configured (or `'db_driver' => 'sqlite'`), the system au
 ### Nginx
 Add these location directives to your server block:
 ```nginx
+location ~ ^/demo/([a-z0-9-]+)/?$ { rewrite ^/demo/([a-z0-9-]+)/?$ /api/demo.php?d=$1 last; }
 location ~ ^/(data|includes)/ {
     deny all;
 }
@@ -161,3 +162,9 @@ One upload is enough - both domains use the same files:
 5. Use HTTPS on both. Sessions are per domain, so you sign in on the admin domain only.
 
 Deploying from the Zenvix app: **Deployment -> Deploy to Server -> What to upload** lets you send the whole project or one folder, and "Leave out a folder" skips folders such as `admin`. Make one deployment per folder when the pieces go to different servers.
+
+## Live demos
+
+Admin -> **Live demos** sets how many days a project can stay live (default 10) and how many projects a user can have live at once (default 2).
+The app reaches this site through `DemoShareService.DefaultServiceUrl` (or `config\share.json` `{"serviceUrl": "https://your-domain"}` in the Zenvix folder).
+Shared links look like `https://your-domain/demo/<project-name>` and forward visitors to the running tunnel.

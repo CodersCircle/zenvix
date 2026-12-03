@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
@@ -69,17 +69,9 @@ public partial class MainWindow : MetroWindow
         _applied = true;
         _scale = scale;
 
-        if (Math.Abs(scale - 1) < 0.005)
-        {
-            root.LayoutTransform = Transform.Identity;
-            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-        }
-        else
-        {
-            root.LayoutTransform = new ScaleTransform(scale, scale);
-            // Scaled text stays sharp with Ideal layout; Display mode blurs when resized.
-            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
-        }
+        // Text stays in "Ideal" mode at every size (set in XAML): "Display" mode snaps each Commissioner
+        // glyph to whole pixels, which looks jagged and unevenly spaced.
+        root.LayoutTransform = Math.Abs(scale - 1) < 0.005 ? Transform.Identity : new ScaleTransform(scale, scale);
     }
 
     private void OnZoomKeys(object sender, System.Windows.Input.KeyEventArgs e)

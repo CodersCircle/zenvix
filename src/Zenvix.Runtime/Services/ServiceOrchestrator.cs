@@ -50,7 +50,7 @@ namespace Zenvix.Runtime.Services
         {
             _processManager = processManager;
             _runtimeLocator = runtimeLocator;
-            _binRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes");
+            _binRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "runtimes");
         }
 
         public string? GetBinaryPath(ServiceType type)

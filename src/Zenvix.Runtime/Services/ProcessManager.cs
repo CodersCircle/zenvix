@@ -45,7 +45,7 @@ namespace Zenvix.Runtime.Services
                 throw new FileNotFoundException($"Runtime binary not found: {fileName}", fileName);
 
             var workDir = workingDirectory ?? Path.GetDirectoryName(fileName)
-                          ?? AppDomain.CurrentDomain.BaseDirectory;
+                          ?? Zenvix.Shared.AppPaths.DataRoot;
 
             var startInfo = new ProcessStartInfo
             {
@@ -110,7 +110,7 @@ namespace Zenvix.Runtime.Services
 
         public async Task<ProcessDiagnostics> RunCommandAsync(string fileName, string arguments, string? workingDirectory = null, int timeoutMs = 10000)
         {
-            var workDir = workingDirectory ?? Path.GetDirectoryName(fileName) ?? AppDomain.CurrentDomain.BaseDirectory;
+            var workDir = workingDirectory ?? Path.GetDirectoryName(fileName) ?? Zenvix.Shared.AppPaths.DataRoot;
             var startInfo = new ProcessStartInfo
             {
                 FileName = fileName,

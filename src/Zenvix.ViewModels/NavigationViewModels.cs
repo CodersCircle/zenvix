@@ -79,6 +79,9 @@ namespace Zenvix.ViewModels
 
         public SettingsViewModel() { } // Design-time constructor
 
+        public bool IsStoreEdition => Zenvix.Shared.AppPaths.IsStoreEdition;
+        public bool IsStandalone => !IsStoreEdition;
+
         /// <summary>Settings → SDKs & Updates panel.</summary>
         public UpdatesViewModel? Updates { get; }
 

@@ -18,7 +18,7 @@ namespace Zenvix.Runtime.Services
 
         public RuntimeLocator()
         {
-            _runtimesRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes");
+            _runtimesRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "runtimes");
         }
 
         // Scans are cached until the runtimes folder layout changes (a runtime installed or removed).

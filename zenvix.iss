@@ -12,7 +12,7 @@
 ; so the in-app updater (which reads the versions/ folder on GitHub) offers it.
 ; â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
-#define AppVersion "1.1.3"
+#define AppVersion "1.1.4"
 
 [Setup]
 ; No explicit AppId: Inno uses AppName ("Zenvix"), the same as every earlier installer,
@@ -21,7 +21,9 @@ AppName=Zenvix
 AppVersion={#AppVersion}
 AppVerName=Zenvix {#AppVersion}
 VersionInfoVersion={#AppVersion}.0
-AppPublisher=CodersCircle
+AppPublisher=Coders Circle
+VersionInfoCompany=Coders Circle
+VersionInfoCopyright=Copyright (c) 2026 Coders Circle
 AppPublisherURL=https://github.com/CodersCircle/zenvix
 AppSupportURL=https://github.com/CodersCircle/zenvix/issues
 DefaultDirName=C:\Zenvix

@@ -9,7 +9,7 @@ namespace Zenvix.Infrastructure.Data
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
-            var dbPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "zenvix.db");
+            var dbPath = System.IO.Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "zenvix.db");
             optionsBuilder.UseSqlite($"Data Source={dbPath}");
         }
 

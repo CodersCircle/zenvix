@@ -35,7 +35,7 @@ namespace Zenvix.Modules.Deployment
 
         private static readonly Regex UrlRegex = new(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
         private readonly ConcurrentDictionary<string, (Process Proc, string Url)> _tunnels = new();
-        private readonly string _exePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", "cloudflared", "cloudflared.exe");
+        private readonly string _exePath = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "runtimes", "cloudflared", "cloudflared.exe");
 
         public bool IsSharing(string key) => _tunnels.TryGetValue(key, out var t) && !t.Proc.HasExited;
         public string? GetPublicUrl(string key) => IsSharing(key) ? _tunnels[key].Url : null;
@@ -83,6 +83,7 @@ namespace Zenvix.Modules.Deployment
                 _tunnels[key] = (proc, url);
                 log.Report($"✔ Live at {url}");
                 log.Report("Anyone with this link can open the site while sharing is on. Stop sharing to close it.");
+                log.Report("A new link can take 1-2 minutes to start working. If it does not open at once, wait and then try again.");
                 return new ShareResult(true, url, "Shared.");
             }
             catch (Exception ex)

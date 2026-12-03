@@ -8,6 +8,12 @@ using Zenvix.ViewModels.Services;
 
 namespace Zenvix.ViewModels
 {
+    /// <summary>A hosted database with a free plan, listed on the Database Manager page.</summary>
+    public sealed record FreeDatabase(string Name, string Kind, string Note, string Url)
+    {
+        public string Initial => Name[..1];
+    }
+
     public partial class DatabasesViewModel : ObservableObject
     {
         private readonly IDatabaseOrchestrationService _dbService;
@@ -20,6 +26,25 @@ namespace Zenvix.ViewModels
         [ObservableProperty] private string _newInstanceName   = string.Empty;
         [ObservableProperty] private int    _newInstancePort   = 3308;
         [ObservableProperty] private DbEngineType _newInstanceEngine = DbEngineType.MySQL;
+
+        public FreeDatabase[] FreeCloudDatabases { get; } =
+        {
+            new("MongoDB Atlas", "MongoDB", "Free shared cluster for documents", "https://www.mongodb.com/cloud/atlas/register"),
+            new("Supabase", "PostgreSQL", "Database, auth and storage; idle projects pause", "https://supabase.com/dashboard"),
+            new("Neon", "PostgreSQL", "Serverless Postgres with branches", "https://console.neon.tech"),
+            new("Firebase", "Firestore", "Google's app database with a free Spark plan", "https://console.firebase.google.com"),
+            new("Aiven", "MySQL / PostgreSQL", "Small managed server on a free plan", "https://console.aiven.io/signup"),
+            new("Turso", "SQLite", "Hosted SQLite for apps and edge", "https://turso.tech"),
+            new("Cloudflare D1", "SQLite", "SQL database for Cloudflare Workers", "https://developers.cloudflare.com/d1/"),
+            new("Upstash", "Redis", "Serverless Redis for cache and queues", "https://console.upstash.com"),
+        };
+
+        [RelayCommand]
+        private void OpenFreeDatabase(string? url)
+        {
+            if (url != null && url.StartsWith("https://", System.StringComparison.Ordinal))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
 
         public DbEngineType[] AvailableEngines => new[]
         {

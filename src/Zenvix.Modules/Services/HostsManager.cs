@@ -20,6 +20,10 @@ namespace Zenvix.Modules.Services
 
         public bool RegisterDomain(string domain)
         {
+            // Store edition never touches the hosts file (it needs administrator rights).
+            if (Zenvix.Shared.AppPaths.IsStoreEdition)
+                return Zenvix.Shared.AppPaths.IsLocalhostName(domain);
+
             try
             {
                 var lines = File.ReadAllLines(HostsPath).ToList();

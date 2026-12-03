@@ -74,7 +74,7 @@ namespace Zenvix.Runtime.Services
         public LocalStackConflictResolver(IProcessManager processManager)
         {
             _processManager = processManager;
-            _zenvixRoot = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\') + "\\";
+            _zenvixRoot = Path.GetFullPath(Zenvix.Shared.AppPaths.DataRoot).TrimEnd('\\') + "\\";
         }
 
         public PortConflict? Detect(int port)
@@ -184,6 +184,12 @@ namespace Zenvix.Runtime.Services
                 catch (ArgumentException) { /* already gone */ }
             }
 
+            if (elevatedCommands.Count > 0 && Zenvix.Shared.AppPaths.IsStoreEdition)
+            {
+                return new ConflictResolution(false,
+                    $"Port {port} is used by {conflict.StackName}. Please stop it from its own control panel or Windows Services, then start again.");
+            }
+
             if (elevatedCommands.Count > 0)
             {
                 if (!await RunElevatedAsync(elevatedCommands, ct))
@@ -217,7 +223,7 @@ namespace Zenvix.Runtime.Services
             var pids = new HashSet<int>();
             try
             {
-                var store = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "containers.json");
+                var store = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "containers.json");
                 if (!File.Exists(store)) return pids;
                 using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(store));
                 foreach (var el in doc.RootElement.EnumerateArray())

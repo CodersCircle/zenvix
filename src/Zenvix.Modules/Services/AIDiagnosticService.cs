@@ -38,7 +38,7 @@ namespace Zenvix.Modules.Services
 
         public void SaveReport(string json)
         {
-            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "diagnostics", "system_state.json");
+            var path = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "diagnostics", "system_state.json");
             var dir = Path.GetDirectoryName(path);
             if (dir != null && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
 

@@ -15,7 +15,7 @@ namespace Zenvix.Runtime.Services
         {
             try
             {
-                var f = PinFile(baseDir ?? AppDomain.CurrentDomain.BaseDirectory);
+                var f = PinFile(baseDir ?? Zenvix.Shared.AppPaths.DataRoot);
                 if (!File.Exists(f)) return null;
                 var v = File.ReadAllText(f).Trim();
                 return v.Length == 0 ? null : v;
@@ -25,7 +25,7 @@ namespace Zenvix.Runtime.Services
 
         public static void Set(string version, string? baseDir = null)
         {
-            var f = PinFile(baseDir ?? AppDomain.CurrentDomain.BaseDirectory);
+            var f = PinFile(baseDir ?? Zenvix.Shared.AppPaths.DataRoot);
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
             File.WriteAllText(f, version.Trim());
         }

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zenvix Privacy Policy</title>
+    <link rel="icon" type="image/x-icon" href="assets/Icons/favicon.ico">
+    <style>
+        body { font-family: "Segoe UI", system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; line-height: 1.65; color: #1f2430; background: #fff; }
+        h1 { font-size: 1.7rem; margin-bottom: 4px; }
+        h2 { font-size: 1.1rem; margin-top: 28px; }
+        code { background: #f1effb; padding: 1px 5px; border-radius: 4px; }
+        .date { color: #6b7080; }
+        a { color: #5b34d6; }
+    </style>
+</head>
+<body>
+    <h1>Zenvix Privacy Policy</h1>
+    <p class="date">Publisher: Coders Circle &middot; Effective date: December 3, 2026</p>
+
+    <p>Zenvix is a local web development suite for Windows. It runs on your own PC.</p>
+
+    <h2>What Coders Circle collects</h2>
+    <p>The Zenvix application has no account, advertising, analytics or telemetry. It does not send your projects,
+        databases, settings or usage to Coders Circle.</p>
+
+    <h2>What stays on your PC</h2>
+    <p>Projects, databases, configuration, logs, certificates and saved requests are stored in the Zenvix folder:
+        <code>C:\Zenvix</code> for the setup installer, <code>C:\ZenvixData</code> for the Microsoft Store edition
+        (or <code>ZenvixData</code> in your user folder if the drive root is not writable).
+        Deployment passwords and key passphrases are encrypted with Windows data protection for your user account.
+        Tokens and passwords you type into API Testing are saved unencrypted in a local file.</p>
+
+    <h2>When Zenvix connects to the internet</h2>
+    <ul>
+        <li><strong>Downloading components</strong> you install, such as Nginx, Apache, PHP, MySQL, MariaDB, phpMyAdmin,
+            Node.js, Composer, Git, Flutter or WordPress, from their publishers' websites or GitHub.</li>
+        <li><strong>Checking for newer versions</strong> of those components. The setup installer edition also checks
+            GitHub for new Zenvix releases; the Microsoft Store edition is updated by the Store.</li>
+        <li><strong>Features you start</strong>: API requests you send, deployments over SSH or Git to servers you
+            configure, package managers you run, and temporary public sharing of a local site through Cloudflare Tunnel.</li>
+        <li><strong>Project templates</strong> may load fonts or style libraries from public content delivery networks
+            when you open them in a browser.</li>
+    </ul>
+    <p>Those services receive the usual connection details, such as your IP address, and apply their own privacy policies.</p>
+
+    <h2>Local certificate</h2>
+    <p>If you choose HTTPS for local sites, Zenvix creates a certificate authority on your PC and asks Windows to trust
+        it. Its private key never leaves your PC. You can remove it at any time in the Windows certificate manager
+        (<code>certmgr.msc</code>), under Trusted Root Certification Authorities: "Zenvix Local Development Root CA".</p>
+
+    <h2>Removing your data</h2>
+    <p>Uninstalling the app does not delete your projects or databases. To remove everything, delete the Zenvix folder
+        named above and the certificate.</p>
+
+    <h2>Website</h2>
+    <p>This website is hosted on GitHub Pages and loads fonts and icons from third-party networks; those providers may
+        log connection details.</p>
+
+    <h2>Contact and changes</h2>
+    <p>Questions: open an issue at
+        <a href="https://github.com/CodersCircle/zenvix/issues">github.com/CodersCircle/zenvix/issues</a>.
+        Changes to this policy are published on this page.</p>
+</body>
+</html>

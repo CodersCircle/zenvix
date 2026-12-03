@@ -12,6 +12,9 @@ namespace Zenvix.Runtime.Services
     {
         string GenerateAndSave(RuntimeServiceInstance inst, RuntimeMetadata metadata);
         string GenerateVHost(Website website, RuntimeMetadata nginxMetadata, int phpPort = 9000);
+        /// <summary>A loopback-only server for a live demo of one site; the public tunnel connects to it.</summary>
+        string GenerateShareVHost(Website website, int port);
+        void RemoveShareVHost(Website website);
         /// <summary>Writes the Nginx "php_pool" upstream with the ports of every running php-cgi worker.</summary>
         void WritePhpUpstream(IEnumerable<int> ports);
     }
@@ -24,7 +27,7 @@ namespace Zenvix.Runtime.Services
         public RuntimeConfigGenerator(ISSLManager ssl)
         {
             _ssl = ssl;
-            _configRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "generated");
+            _configRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "generated");
             if (!Directory.Exists(_configRoot)) Directory.CreateDirectory(_configRoot);
 
             // Never wipe the vhosts folder here: another Zenvix process starting up would delete the
@@ -88,6 +91,43 @@ namespace Zenvix.Runtime.Services
             return fullPath;
         }
 
+        private string ShareVHostPath(Website website) => Path.Combine(_configRoot, "vhosts", $"share-{website.Id:N}.conf");
+
+        public string GenerateShareVHost(Website website, int port)
+        {
+            var path = ShareVHostPath(website);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // The visitor's own host name reaches PHP (no override), so links and assets point at the public
+            // address; HTTPS is on because the tunnel is. Dot files such as .env are never served.
+            File.WriteAllText(path, string.Join("\n",
+                "server {",
+                $"    listen 127.0.0.1:{port};",
+                "    server_name _;",
+                $"    root \"{DocumentRoot(website)}\";",
+                "    index index.php index.html;",
+                "    location ~ /\\.(?!well-known) { deny all; }",
+                "    location / { try_files $uri $uri/ /index.php?$query_string; }",
+                "    location ~ \\.php$ {",
+                "        fastcgi_pass php_pool;",
+                "        fastcgi_index index.php;",
+                "        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;",
+                "        fastcgi_param HTTPS on;",
+                "        include fastcgi_params;",
+                "    }",
+                "}",
+                ""));
+            return path;
+        }
+
+        public void RemoveShareVHost(Website website)
+        {
+            var path = ShareVHostPath(website);
+            if (File.Exists(path)) File.Delete(path);
+        }
+
+        private static string DocumentRoot(Website website) =>
+            (website.Type == ProjectType.Laravel ? Path.Combine(website.LocalPath, "public") : website.LocalPath).Replace("\\", "/");
+
         public string GenerateVHost(Website website, RuntimeMetadata nginxMetadata, int phpPort = 9000)
         {
             var vhostDir = Path.Combine(_configRoot, "vhosts");
@@ -98,8 +138,8 @@ namespace Zenvix.Runtime.Services
             var localIp = GetLocalIPAddress();
             
             var isCertValid = false;
-            var certPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ssl", "certs", website.Domain, "server.crt");
-            var keyPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ssl", "certs", website.Domain, "server.key");
+            var certPath = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "ssl", "certs", website.Domain, "server.crt");
+            var keyPath = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "ssl", "certs", website.Domain, "server.key");
 
             if (website.SslEnabled)
             {
@@ -151,11 +191,7 @@ namespace Zenvix.Runtime.Services
 
             Log.Warning("[ConfigGenerator] SSL VALIDATION RESULT for {Domain}: {Result}", website.Domain, isCertValid);
 
-            var rootPath = website.LocalPath.Replace("\\", "/");
-            if (website.Type == ProjectType.Laravel)
-            {
-                rootPath = Path.Combine(website.LocalPath, "public").Replace("\\", "/");
-            }
+            var rootPath = DocumentRoot(website);
 
             if (website.SslEnabled && isCertValid)
             {
@@ -251,7 +287,7 @@ namespace Zenvix.Runtime.Services
             }
             if (mimePath == null)
             {
-                var runtimesDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes");
+                var runtimesDir = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "runtimes");
                 if (Directory.Exists(runtimesDir))
                 {
                     mimePath = Directory.GetFiles(runtimesDir, "mime.types", SearchOption.AllDirectories).FirstOrDefault();
@@ -270,7 +306,7 @@ namespace Zenvix.Runtime.Services
             }
             if (fastcgiParamsPath == null)
             {
-                var runtimesDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes");
+                var runtimesDir = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "runtimes");
                 if (Directory.Exists(runtimesDir))
                 {
                     fastcgiParamsPath = Directory.GetFiles(runtimesDir, "fastcgi_params", SearchOption.AllDirectories).FirstOrDefault();
@@ -335,7 +371,7 @@ namespace Zenvix.Runtime.Services
             sb.AppendLine("        location / { root html; index index.php index.html; }");
  
             // ── phpMyAdmin Location ───────────────────────────────────────────
-            var pmaRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "phpmyadmin").Replace("\\", "/");
+            var pmaRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "tools", "phpmyadmin").Replace("\\", "/");
             sb.AppendLine($"        location /phpmyadmin {{");
             sb.AppendLine($"            alias \"{pmaRoot}/\";");
             sb.AppendLine("            index index.php;");
@@ -431,7 +467,7 @@ namespace Zenvix.Runtime.Services
             sb.AppendLine("</Directory>");
 
             // ── phpMyAdmin Configuration ─────────────────────────────────────
-            var pmaRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "phpmyadmin").Replace("\\", "/");
+            var pmaRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "tools", "phpmyadmin").Replace("\\", "/");
             var pmaIndex = Path.Combine(pmaRoot, "index.php").Replace("\\", "/");
 
             if (File.Exists(pmaIndex))
@@ -478,7 +514,7 @@ namespace Zenvix.Runtime.Services
             sb.AppendLine("error_reporting = E_ALL & ~E_DEPRECATED");
             sb.AppendLine("output_buffering = 4096");
             sb.AppendLine("log_errors = On");
-            var phpLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", "php_errors.log").Replace("\\", "/");
+            var phpLog = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "logs", "php_errors.log").Replace("\\", "/");
             Directory.CreateDirectory(Path.GetDirectoryName(phpLog)!);
             sb.AppendLine($"error_log = \"{phpLog}\"");
 

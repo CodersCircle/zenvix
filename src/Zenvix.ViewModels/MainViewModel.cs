@@ -271,7 +271,9 @@ namespace Zenvix.ViewModels
             }
             else
             {
-                _stateManager.AddEvent("ERROR: Root CA installation failed. Try running Zenvix as Administrator.");
+                _stateManager.AddEvent(Zenvix.Shared.AppPaths.IsStoreEdition
+                    ? "ERROR: Root CA was not trusted. Try again and choose Yes in the Windows prompt."
+                    : "ERROR: Root CA installation failed. Try running Zenvix as Administrator.");
                 StatusText = "Trust Failed";
             }
         }
@@ -315,7 +317,7 @@ namespace Zenvix.ViewModels
 
             try
             {
-                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", $"diagnostic_{SelectedServiceName}_{DateTime.Now:yyyyMMdd_HHmmss}.log");
+                var path = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "logs", $"diagnostic_{SelectedServiceName}_{DateTime.Now:yyyyMMdd_HHmmss}.log");
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, SelectedDiagnosticLogs);
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
@@ -442,7 +444,7 @@ namespace Zenvix.ViewModels
             // NOTE: Service state is exclusively managed by ServicesOrchestrator → RuntimeStateBridge.
             // Do NOT pull from RuntimeEngine here — it overwrites bridge-synced state with stale values.
 
-            var projects = _projectScanner.ScanNow(@"C:\Zenvix\projects");
+            var projects = _projectScanner.ScanNow(System.IO.Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "projects"));
             var query = SearchQuery.ToLower();
 
             _dispatcher.Invoke(() =>

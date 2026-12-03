@@ -128,8 +128,8 @@ namespace Zenvix.Modules.Containers
     public sealed class ContainerEngine : IContainerEngine
     {
         private readonly IRuntimeInstaller _installer;
-        private readonly string _root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "containers");
-        private readonly string _store = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "containers.json");
+        private readonly string _root = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "containers");
+        private readonly string _store = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "containers.json");
         private readonly List<ContainerInstance> _containers = new();
         private readonly Dictionary<Guid, IntPtr> _jobs = new();
         private readonly SemaphoreSlim _installLock = new(1, 1);

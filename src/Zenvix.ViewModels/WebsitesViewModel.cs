@@ -44,9 +44,12 @@ namespace Zenvix.ViewModels
         private string _newWebsiteDomain = "";
 
         [ObservableProperty]
-        private string _selectedSuffix = ".zenvix";
+        private string _selectedSuffix = Zenvix.Shared.AppPaths.IsStoreEdition ? ".localhost" : ".zenvix";
 
-        public ObservableCollection<string> Suffixes { get; } = new() { ".zenvix", ".test", ".local" };
+        // Store edition: only *.localhost works without editing the hosts file.
+        public ObservableCollection<string> Suffixes { get; } = Zenvix.Shared.AppPaths.IsStoreEdition
+            ? new() { ".localhost" }
+            : new() { ".zenvix", ".test", ".local" };
 
         [ObservableProperty]
         private bool _newWebsiteSslEnabled = true;
@@ -410,7 +413,7 @@ namespace Zenvix.ViewModels
 
                 // 3. Resolve Domain
                 var domain = string.IsNullOrWhiteSpace(NewWebsiteDomain)
-                    ? $"{projectSlug}.test"
+                    ? projectSlug + Zenvix.Shared.AppPaths.DefaultDomainSuffix
                     : NewWebsiteDomain;
 
                 // 4. Prevent Duplicates

@@ -2,6 +2,12 @@
 DirectoryIndex index.php index.html
 Options -Indexes
 
+# Live demo links: /demo/<project-name>
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^demo/([a-z0-9-]+)/?$ api/demo.php?d=$1 [L,QSA]
+</IfModule>
+
 # Internal folders are never served.
 RedirectMatch 403 ^/?(.*/)?(includes|data)(/.*)?$
 <FilesMatch "(^\.|\.(sqlite|sqlite-wal|sqlite-shm|key|log|md|bak)$)">

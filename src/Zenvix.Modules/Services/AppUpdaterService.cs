@@ -67,6 +67,8 @@ namespace Zenvix.Modules.Services
 
         public async Task<UpdateInfo?> CheckForUpdatesAsync()
         {
+            if (Zenvix.Shared.AppPaths.IsStoreEdition) return null;   // Microsoft Store delivers updates
+
             try
             {
                 Log.Information("[Updater] Checking for updates via GitHub contents API...");
@@ -144,6 +146,8 @@ namespace Zenvix.Modules.Services
 
         public async Task<bool> DownloadUpdateAsync(UpdateInfo info, Action<double>? progressCallback = null)
         {
+            if (Zenvix.Shared.AppPaths.IsStoreEdition) return false;   // Microsoft Store delivers updates
+
             if (string.IsNullOrEmpty(info.DownloadUrl)) return false;
 
             var tempDir = Path.Combine(Path.GetTempPath(), "ZenvixUpdate");
@@ -202,6 +206,8 @@ namespace Zenvix.Modules.Services
 
         public void RunInstaller(string version)
         {
+            if (Zenvix.Shared.AppPaths.IsStoreEdition) return;   // Microsoft Store delivers updates
+
             var tempDir = Path.Combine(Path.GetTempPath(), "ZenvixUpdate");
             var installerPath = Path.Combine(tempDir, $"Zenvix-Update-{version}.exe");
 
@@ -222,6 +228,7 @@ namespace Zenvix.Modules.Services
         public async Task<List<GitVersionItem>> GetVersionsHistoryAsync()
         {
             var list = new List<GitVersionItem>();
+            if (Zenvix.Shared.AppPaths.IsStoreEdition) return list;
             try
             {
                 var url = "https://api.github.com/repos/CodersCircle/zenvix/contents/versions";

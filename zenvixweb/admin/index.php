@@ -7,7 +7,7 @@ admin_boot();
 $admin = require_admin();
 require_csrf();
 
-$tabs = ['overview', 'content', 'branding', 'donation', 'legal', 'email', 'security', 'profile'];
+$tabs = ['overview', 'content', 'branding', 'donation', 'demos', 'legal', 'email', 'security', 'profile'];
 $tab = in_array($_GET['tab'] ?? '', $tabs, true) ? $_GET['tab'] : 'overview';
 
 // ───────────────────────── input helpers ─────────────────────────
@@ -166,6 +166,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 audit('Updated donation section', $admin['email']);
                 flash('ok', 'Donation section saved.');
                 redirect('index.php?tab=donation');
+
+            case 'demos':
+                set_setting('demo', [
+                    'enabled' => !empty($_POST['enabled']),
+                    'days' => max(1, min(365, (int)($_POST['days'] ?? 10))),
+                    'max_live' => max(1, min(20, (int)($_POST['max_live'] ?? 2))),
+                ]);
+                audit('Updated live demo limits', $admin['email']);
+                flash('ok', 'Live demo limits saved.');
+                redirect('index.php?tab=demos');
+
+            case 'demo_reset':
+                db()->prepare('DELETE FROM zx_demos WHERE id = ?')->execute([(int)($_POST['id'] ?? 0)]);
+                audit('Reset a live demo', $admin['email']);
+                flash('ok', 'Demo removed. The project can be shared again with a fresh period.');
+                redirect('index.php?tab=demos');
 
             case 'legal':
                 $doc = (string)($_POST['doc'] ?? '');
@@ -413,7 +429,7 @@ function rows_editor(string $listId, string $key, array $items, array $cols): vo
             . '<button type="button" data-add-row="' . $listId . '" class="zx-btn zx-btn-ghost mt-3"><i data-lucide="plus" class="w-4 h-4"></i>Add row</button>';
     }
 
-$titles = ['overview' => 'Overview', 'content' => 'Website content', 'branding' => 'Logos & favicon', 'donation' => 'Donations',
+$titles = ['overview' => 'Overview', 'content' => 'Website content', 'branding' => 'Logos & favicon', 'donation' => 'Donations', 'demos' => 'Live demos',
     'email' => 'Email & SMTP', 'security' => 'Security', 'profile' => 'My profile'];
 layout_head($titles[$tab], $admin, $tab);
 $smtp = setting('smtp', []) + ['host' => '', 'port' => 587, 'encryption' => 'tls', 'username' => '', 'password' => '', 'from_email' => '', 'from_name' => 'Zenvix'];
@@ -591,6 +607,33 @@ if ($tab === 'overview'):
         </div>
         <?php save_bar(); ?>
     </form>
+
+<?php elseif ($tab === 'demos'):
+    $demo = demo_limits();
+    $rows = db()->query('SELECT * FROM zx_demos ORDER BY updated_at DESC LIMIT 200')->fetchAll(); ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="demos">
+        <?php card_open('Limits', 'Apply to every Zenvix user who shares a project.'); ?>
+            <label class="flex items-center gap-3 mb-5 text-sm text-white"><input type="checkbox" name="enabled" value="1" class="w-4 h-4 accent-violet-500" <?= $demo['enabled'] ? 'checked' : '' ?>> Allow live demos</label>
+            <div class="grid sm:grid-cols-2 gap-4">
+                <?php field('days', 'Days a project can stay live', (string)$demo['days'], 'number', 'Counted from the first time the project is shared.', ['min' => '1', 'max' => '365']);
+                field('max_live', 'Projects live at the same time, per user', (string)$demo['max_live'], 'number', '', ['min' => '1', 'max' => '20']); ?>
+            </div>
+            <button class="zx-btn zx-btn-primary mt-5">Save limits</button>
+        </section>
+    </form>
+    <?php card_open('Shared projects', 'Link, state and end date. Reset gives a project a new period.'); ?>
+        <?php if (!$rows): ?><p class="text-sm text-slate-400">Nothing has been shared yet.</p><?php endif; ?>
+        <?php foreach ($rows as $row):
+            $ends = (int)$row['created_at'] + $demo['days'] * 86400;
+            $state = $ends <= time() ? 'Ended' : ((int)$row['live'] ? 'Live' : 'Stopped'); ?>
+            <div class="flex flex-wrap items-center gap-3 py-2.5 border-b border-ink-700/60 last:border-0 text-sm">
+                <a class="text-violet-300 font-semibold" target="_blank" rel="noopener" href="<?= e(base_url() . '/demo/' . $row['slug']) ?>">/demo/<?= e($row['slug']) ?></a>
+                <span class="text-xs text-slate-400"><?= e($state) ?> &middot; ends <?= e(date('d M Y', $ends)) ?> &middot; user <?= e(substr($row['install'], 0, 8)) ?></span>
+                <form method="post" class="ml-auto"><?= csrf_field() ?><input type="hidden" name="action" value="demo_reset"><input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                    <button class="zx-btn zx-btn-ghost">Reset</button></form>
+            </div>
+        <?php endforeach; ?>
+    </section>
 
 <?php elseif ($tab === 'donation'):
     $d = c('donation'); ?>

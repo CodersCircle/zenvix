@@ -61,7 +61,7 @@ namespace Zenvix.Modules.Toolchain
     {
         private readonly string _base;
 
-        public ToolchainManager() : this(AppDomain.CurrentDomain.BaseDirectory) { }
+        public ToolchainManager() : this(Zenvix.Shared.AppPaths.DataRoot) { }
 
         /// <param name="baseDir">Zenvix install folder (runtimes\, sdk\ live under it). Overridable for tests.</param>
         public ToolchainManager(string baseDir) => _base = baseDir;
@@ -267,6 +267,13 @@ namespace Zenvix.Modules.Toolchain
 
         public async Task<bool> UpdateSystemAsync(SystemTool tool, IProgress<string> log, CancellationToken ct = default)
         {
+            // Tools installed outside Zenvix may need administrator rights, which the Store edition never asks for.
+            if (Zenvix.Shared.AppPaths.IsStoreEdition)
+            {
+                log.Report($"Please update your system {tool.Kind} ({tool.Path}) with its own updater, or use Zenvix's copy.");
+                return false;
+            }
+
             switch (tool.Kind)
             {
                 case ToolKind.Git:

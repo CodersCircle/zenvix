@@ -100,7 +100,7 @@ namespace Zenvix.Modules.Scaling
         private readonly IWebsiteOrchestrator _websites;
         private readonly IServicesOrchestrator _services;
         private readonly IProcessManager _processes;
-        private readonly string _base = AppDomain.CurrentDomain.BaseDirectory;
+        private readonly string _base = Zenvix.Shared.AppPaths.DataRoot;
         private readonly List<ScalingPool> _pools = new();
         private readonly Dictionary<Guid, ScalingSettings> _saved;
         private readonly Timer _metrics;

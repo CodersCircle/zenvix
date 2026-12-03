@@ -117,7 +117,7 @@ namespace Zenvix.Modules.ApiTesting
     public sealed class ApiTestingService : IApiTestingService
     {
         private const int MaxHistory = 100;
-        private readonly string _file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "api-testing.json");
+        private readonly string _file = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "api-testing.json");
         private readonly Dictionary<string, HttpClient> _clients = new();
         public ApiWorkspace Workspace { get; }
 
@@ -147,7 +147,8 @@ namespace Zenvix.Modules.ApiTesting
                     // IPv4 first: on Windows "localhost" tries ::1 first and waits ~2 s when the server only listens on IPv4.
                     ConnectCallback = async (ctx, ct) =>
                     {
-                        var addresses = await Dns.GetHostAddressesAsync(ctx.DnsEndPoint.Host, ct);
+                        var addresses = Zenvix.Shared.AppPaths.LoopbackFor(ctx.DnsEndPoint.Host)
+                            ?? await Dns.GetHostAddressesAsync(ctx.DnsEndPoint.Host, ct);
                         Exception? last = null;
                         foreach (var a in addresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 1 : 0))
                         {

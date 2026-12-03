@@ -80,7 +80,7 @@ namespace Zenvix.Runtime.Services
             _credentialsManager   = credentialsManager;
             _servicesOrchestrator = servicesOrchestrator;
 
-            _toolsRoot      = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools");
+            _toolsRoot      = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "tools");
             _pmaDir         = Path.Combine(_toolsRoot, "phpmyadmin");
             _phpDir         = Path.Combine(_toolsRoot, "php");
             _pmaConfig      = Path.Combine(_pmaDir, "config.inc.php");
@@ -332,7 +332,7 @@ namespace Zenvix.Runtime.Services
             // phpMyAdmin's "Current server" picker. Their data is also copied into Zenvix MySQL in the background.
             var index = 2;
             var phpBin = (await _servicesOrchestrator.GetRuntimeMetadataAsync(RuntimeServiceType.PhpFpm))?.BinDir;
-            var others = LocalMySqlServers.DetectAll(AppDomain.CurrentDomain.BaseDirectory)
+            var others = LocalMySqlServers.DetectAll(Zenvix.Shared.AppPaths.DataRoot)
                 .GroupBy(s => s.Port).Select(g => (Port: g.Key, Name: string.Join(" / ", g.Select(x => x.Name).Distinct())))
                 .ToList();
             if (others.All(o => o.Port != 3306)) others.Add((3306, "Other MySQL"));

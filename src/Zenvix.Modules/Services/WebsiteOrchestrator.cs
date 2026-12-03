@@ -49,7 +49,7 @@ namespace Zenvix.Runtime.Services
             _config = config;
             _domainManager = domainManager;
             _ssl = ssl;
-            _storagePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "projects.json");
+            _storagePath = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "projects.json");
             
             var dir = Path.GetDirectoryName(_storagePath);
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir!);
@@ -69,6 +69,8 @@ namespace Zenvix.Runtime.Services
                         var nginx = await _services.GetRuntimeMetadataAsync(RuntimeServiceType.Nginx);
                         foreach (var site in list)
                         {
+                            // Services start stopped, so a saved "Running" is from the previous session.
+                            if (site.Status is WebsiteStatus.Running or WebsiteStatus.Starting) site.Status = WebsiteStatus.Stopped;
                             Websites.Add(site);
                             
                             // Validate/Regenerate SSL cert if enabled (this handles purging old self-signed certs)
@@ -96,7 +98,7 @@ namespace Zenvix.Runtime.Services
         {
             try
             {
-                var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config", "generated", "vhosts");
+                var dir = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config", "generated", "vhosts");
                 if (!Directory.Exists(dir)) return;
                 var keep = new HashSet<string>(Websites.Select(w => w.Domain + ".conf"), StringComparer.OrdinalIgnoreCase);
                 foreach (var f in Directory.GetFiles(dir, "*.conf"))
@@ -298,9 +300,23 @@ namespace Zenvix.Runtime.Services
 
         private async Task<bool> VerifyWebsiteHealthAsync(Website website)
         {
-            using var client = new HttpClient(new HttpClientHandler 
-            { 
-                ServerCertificateCustomValidationCallback = (m, c, ch, e) => true 
+            using var client = new HttpClient(new SocketsHttpHandler
+            {
+                SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true },
+                // Windows DNS does not know shop.localhost, so connect those names to this PC directly.
+                ConnectCallback = async (ctx, ct) =>
+                {
+                    var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        if (Zenvix.Shared.AppPaths.IsLocalhostName(ctx.DnsEndPoint.Host))
+                            await socket.ConnectAsync(System.Net.IPAddress.Loopback, ctx.DnsEndPoint.Port, ct);
+                        else
+                            await socket.ConnectAsync(ctx.DnsEndPoint, ct);
+                        return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch { socket.Dispose(); throw; }
+                },
             });
             
             // The first request to a framework app (Laravel/Filament cold boot, OPcache warm-up) can take 10-20s.

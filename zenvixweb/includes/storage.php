@@ -80,6 +80,17 @@ function create_schema_mysql(PDO $pdo): void
             ip VARCHAR(45) NOT NULL,
             email VARCHAR(190) NOT NULL DEFAULT '',
             event VARCHAR(500) NOT NULL) $t",
+        "CREATE TABLE IF NOT EXISTS zx_demos (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            slug VARCHAR(60) NOT NULL UNIQUE,
+            install CHAR(32) NOT NULL,
+            project VARCHAR(40) NOT NULL,
+            url VARCHAR(255) NOT NULL,
+            created_at INT UNSIGNED NOT NULL,
+            updated_at INT UNSIGNED NOT NULL,
+            live TINYINT(1) NOT NULL DEFAULT 1,
+            ip VARCHAR(45) NOT NULL DEFAULT '',
+            UNIQUE KEY demos_project (install, project)) $t",
     ] as $sql) {
         $pdo->exec($sql);
     }
@@ -117,6 +128,17 @@ function create_schema_sqlite(PDO $pdo): void
             ip TEXT NOT NULL,
             email TEXT NOT NULL DEFAULT '',
             event TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS zx_demos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slug TEXT NOT NULL UNIQUE,
+            install TEXT NOT NULL,
+            project TEXT NOT NULL,
+            url TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            live INTEGER NOT NULL DEFAULT 1,
+            ip TEXT NOT NULL DEFAULT '',
+            UNIQUE(install, project));
     ");
 }
 

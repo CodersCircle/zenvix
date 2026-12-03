@@ -83,9 +83,9 @@ namespace Zenvix.Runtime.Services
             _credentialsManager = credentialsManager;
             // php-cgi on Windows exits after 500 requests by default, silently taking PHP down.
             Environment.SetEnvironmentVariable("PHP_FCGI_MAX_REQUESTS", "0");
-            _binRoot    = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin");
-            _logsRoot   = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
-            _configRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config");
+            _binRoot    = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "bin");
+            _logsRoot   = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "logs");
+            _configRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "config");
         }
 
         public async Task InitializeAsync()
@@ -219,7 +219,7 @@ namespace Zenvix.Runtime.Services
                 Name = customName ?? meta.Label,
                 Version = version,
                 Port = customPort ?? meta.DefaultPort,
-                DataPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", type.ToString().ToLower()),
+                DataPath = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "data", type.ToString().ToLower()),
                 Status = ServiceStatus.Stopped
             };
 

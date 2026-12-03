@@ -9,7 +9,7 @@
         BorderThickness="1" BorderBrush="{StaticResource Zenvix.Border}"
         GlowBrush="{StaticResource Zenvix.Danger}"
         TitleCharacterCasing="Normal"
-        TitleAlignment="Left" FontFamily="{StaticResource Zenvix.Font}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+        TitleAlignment="Left" FontFamily="{StaticResource Zenvix.Font}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextHintingMode="Fixed" TextOptions.TextRenderingMode="ClearType">
     
     <Grid>
         <StackPanel Margin="32,24">

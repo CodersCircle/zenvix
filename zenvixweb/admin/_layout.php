@@ -106,6 +106,7 @@ function layout_head(string $title, ?array $admin = null, string $tab = ''): voi
         'content' => ['Website content', 'file-text'],
         'branding' => ['Logos & favicon', 'image'],
         'donation' => ['Donations', 'heart-handshake'],
+        'demos' => ['Live demos', 'radio'],
         'legal' => ['Terms & Policies', 'file-check'],
         'email' => ['Email & SMTP', 'mail'],
         'security' => ['Security', 'shield-check'],

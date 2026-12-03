@@ -85,6 +85,13 @@ function fmt(string $text): string
     return nl2br($s, false);
 }
 
+/** Live demo limits for the Zenvix app, edited in Admin -> Live demos. */
+function demo_limits(): array
+{
+    $d = (array)setting('demo', []) + ['enabled' => true, 'days' => 10, 'max_live' => 2];
+    return ['enabled' => (bool)$d['enabled'], 'days' => max(1, (int)$d['days']), 'max_live' => max(1, (int)$d['max_live'])];
+}
+
 function is_https(): bool
 {
     return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')

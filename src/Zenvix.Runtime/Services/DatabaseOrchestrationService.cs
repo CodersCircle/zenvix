@@ -73,8 +73,8 @@ namespace Zenvix.Runtime.Services
         {
             _tools    = tools;
             _runtimeLocator = runtimeLocator;
-            _binRoot  = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes");
-            _dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "databases");
+            _binRoot  = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "runtimes");
+            _dataRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "data", "databases");
         }
 
         public async Task InitializeAsync()

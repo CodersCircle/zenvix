@@ -69,8 +69,8 @@
             <ItemsControl ItemsSource="{Binding Instances}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16"
-                                Margin="0,0,0,14" Padding="24">
+                        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12"
+                                Margin="0,0,0,8" Padding="16,10">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -79,16 +79,16 @@
                                 </Grid.ColumnDefinitions>
 
                                  <!-- Engine Icon Badge -->
-                                 <Border Grid.Column="0" Width="52" Height="52" CornerRadius="14"
+                                 <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
                                          Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                                         Margin="0,0,18,0" VerticalAlignment="Center">
+                                         Margin="0,0,14,0" VerticalAlignment="Center">
                                      <Image Source="{Binding Engine, Converter={StaticResource TechIconConverter}}" 
-                                            Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                  </Border>
 
                                 <!-- Info -->
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
                                         <!-- Status dot -->
                                         <Border Width="9" Height="9" CornerRadius="5" VerticalAlignment="Center" Margin="0,0,8,0">
                                             <Border.Style>
@@ -111,21 +111,21 @@
                                                 </Style>
                                             </Border.Style>
                                         </Border>
-                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="15"
+                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
                                     </StackPanel>
 
                                     <!-- Meta row -->
                                     <StackPanel Orientation="Horizontal">
-                                        <Border Background="{DynamicResource CardBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,8,0">
+                                        <Border Background="{DynamicResource CardBrush}" CornerRadius="6" Padding="7,1" Margin="0,0,6,0">
                                             <TextBlock Text="{Binding EngineLabel}" FontSize="10" FontWeight="Bold"
                                                        Foreground="{DynamicResource AccentBrush}" />
                                         </Border>
-                                        <Border Background="{DynamicResource CardBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,8,0">
+                                        <Border Background="{DynamicResource CardBrush}" CornerRadius="6" Padding="7,1" Margin="0,0,6,0">
                                             <TextBlock Text="{Binding Version, StringFormat='v{0}'}" FontSize="10"
                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
-                                        <Border Background="{DynamicResource CardBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,8,0">
+                                        <Border Background="{DynamicResource CardBrush}" CornerRadius="6" Padding="7,1" Margin="0,0,6,0">
                                             <TextBlock Text="{Binding Port, StringFormat='Port {0}'}" FontSize="10"
                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
@@ -159,7 +159,7 @@
                                     <!-- Start/Stop toggle -->
                                     <Button Command="{Binding DataContext.ToggleInstanceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}"
-                                            Padding="14,8" Margin="0,0,8,0" MinWidth="80">
+                                            Padding="12,4" Margin="0,0,6,0" MinWidth="76" MinHeight="30" Height="30">
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource Zenvix.Button.Primary}">
                                                 <Style.Triggers>
@@ -202,28 +202,28 @@
                                             Command="{Binding DataContext.OpenPanelCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}"
                                             Style="{DynamicResource Zenvix.Button.Ghost}"
-                                            Padding="14,8" Margin="0,0,8,0" />
+                                            Padding="12,4" Margin="0,0,6,0" MinHeight="30" Height="30" />
 
                                     <!-- Config -->
                                     <Button Content="Config"
                                             Command="{Binding DataContext.OpenConfigCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}"
                                             Style="{DynamicResource Zenvix.Button.Ghost}"
-                                            Padding="14,8" Margin="0,0,8,0" />
+                                            Padding="12,4" Margin="0,0,6,0" MinHeight="30" Height="30" />
 
                                     <!-- Logs -->
                                     <Button Content="Logs"
                                             Command="{Binding DataContext.OpenLogsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}"
                                             Style="{DynamicResource Zenvix.Button.Ghost}"
-                                            Padding="14,8" Margin="0,0,8,0" />
+                                            Padding="12,4" Margin="0,0,6,0" MinHeight="30" Height="30" />
 
                                     <!-- Remove -->
                                     <Button Content="Remove"
                                             Command="{Binding DataContext.RemoveInstanceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}"
                                             Style="{DynamicResource Zenvix.Button.Danger}"
-                                            Padding="14,8" />
+                                            Padding="12,4" MinHeight="30" Height="30" />
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -245,6 +245,45 @@
                             Padding="20,10" />
                 </StackPanel>
             </Border>
+
+            <!-- ── Free cloud databases ── -->
+            <StackPanel Margin="0,22,0,0">
+                <TextBlock Text="Free cloud databases" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Hosted services with a free plan. Sign up on their site, then put the connection string in your project's .env. Limits change, so check their pricing page."
+                           Style="{DynamicResource Zenvix.Subtitle}" Margin="0,3,0,10" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding FreeCloudDatabases}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="14,10" Margin="0,0,8,8">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="10" Margin="0,0,12,0"
+                                            Background="{DynamicResource CardBrush}" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Initial}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource AccentBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <Button DockPanel.Dock="Right" Content="Open" Style="{DynamicResource Zenvix.Button.Ghost}"
+                                            Padding="12,4" MinHeight="30" Height="30" VerticalAlignment="Center" Margin="10,0,0,0"
+                                            Command="{Binding DataContext.OpenFreeDatabaseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Url}" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <Run Text="{Binding Kind, Mode=OneWay}" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Note}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
 
         </StackPanel>
     </ScrollViewer>

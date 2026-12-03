@@ -29,3 +29,6 @@ Desktop.ini
 # Project scratch/config files
 run_log.txt
 app_exit.txt
+
+# Store package build output
+msix/out/

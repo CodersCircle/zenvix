@@ -8,7 +8,7 @@ namespace Zenvix.Shared
     {
         public static void Setup()
         {
-            var logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", "zenvix.log");
+            var logPath = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "logs", "zenvix.log");
             
             // Debug logging is very chatty (file I/O on every port/runtime check); opt in with ZENVIX_DEBUG=1.
             var debug = Environment.GetEnvironmentVariable("ZENVIX_DEBUG") == "1";

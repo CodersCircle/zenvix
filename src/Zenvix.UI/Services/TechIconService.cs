@@ -11,7 +11,7 @@ namespace Zenvix.UI.Services
 {
     public class TechIconService
     {
-        private static readonly string IconsDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "Icons", "Frameworks");
+        private static readonly string IconsDirectory = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "Assets", "Icons", "Frameworks");
         private static readonly Dictionary<string, DrawingImage> _cache = new Dictionary<string, DrawingImage>(StringComparer.OrdinalIgnoreCase);
 
         static TechIconService()

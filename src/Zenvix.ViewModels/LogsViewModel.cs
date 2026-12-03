@@ -33,7 +33,7 @@ namespace Zenvix.ViewModels
         private readonly IDispatcherService? _dispatcher;
         private readonly IClipboardService? _clipboard;
         private readonly Timer _timer;
-        private readonly string _root = AppDomain.CurrentDomain.BaseDirectory;
+        private readonly string _root = Zenvix.Shared.AppPaths.DataRoot;
         private List<LogLine> _all = new();
         private long _lastLength = -1;
         private string? _lastPath;

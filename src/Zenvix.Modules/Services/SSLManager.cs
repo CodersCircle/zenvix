@@ -16,7 +16,7 @@ namespace Zenvix.Modules.Services
 
         public SSLManager()
         {
-            _sslRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ssl");
+            _sslRoot = Path.Combine(Zenvix.Shared.AppPaths.DataRoot, "ssl");
             if (!Directory.Exists(_sslRoot)) Directory.CreateDirectory(_sslRoot);
             
             _certsRoot = Path.Combine(_sslRoot, "certs");
@@ -141,6 +141,12 @@ namespace Zenvix.Modules.Services
             var certPath = Path.Combine(_sslRoot, "ZenvixRootCA.crt");
             File.WriteAllBytes(certPath, cert.Export(X509ContentType.Cert));
 
+            if (Zenvix.Shared.AppPaths.IsStoreEdition)
+            {
+                TrustForCurrentUser(cert);
+                return;
+            }
+
             try
             {
                 Log.Information("[SSLManager] Attempting system-wide trust installation via certutil...");
@@ -181,6 +187,17 @@ namespace Zenvix.Modules.Services
                     Log.Information("[SSLManager] Root CA added via store.Add (CurrentUser).");
                 }
             }
+        }
+
+        /// <summary>Store edition: no administrator rights, so trust the CA for this Windows user (Windows asks to confirm).</summary>
+        private static void TrustForCurrentUser(X509Certificate2 cert)
+        {
+            using var store = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            if (store.Certificates.Find(X509FindType.FindByThumbprint, cert.Thumbprint, false).Count > 0) return;
+            using var publicOnly = new X509Certificate2(cert.Export(X509ContentType.Cert));
+            store.Add(publicOnly);
+            Log.Information("[SSLManager] Root CA trusted for the current user.");
         }
 
         public void PurgeCert(string domain)
