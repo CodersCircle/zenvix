@@ -42,6 +42,12 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; Zenvix keeps its runtimes, data and config next to the exe, so close it before upgrading.
 CloseApplications=yes
 RestartApplications=no
+; Code signing: release.ps1 passes /DSign and defines the "zenvixsign" tool. Inno then signs both the
+; setup .exe and the uninstaller (unins000.exe). Without /DSign the build stays unsigned.
+#ifdef Sign
+SignTool=zenvixsign
+SignedUninstaller=yes
+#endif
 
 [Messages]
 WelcomeLabel1=Welcome to ZENVIX {#AppVersion} Setup
